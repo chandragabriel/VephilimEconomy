@@ -21,17 +21,20 @@ jobs:
           java-version: '21'
           cache: maven
 
-      - name: Pin Cadera verification key when the production API is available
-        run: |
-          if pub=$(curl -fsS --max-time 15 https://cadera.site/api/licenses/vephilim-economy) && [[ "$pub" =~ ^[a-zA-Z0-9_-]{43}$ ]]; then
-            printf '%s' "$pub" > src/main/resources/cadera-public.key
-            echo "Pinned verification key $pub"
-          else
-            echo "::warning::Online-only build. Rebuild after Cadera deployment for offline support."
-          fi
-
       - name: Build
         run: mvn --batch-mode --no-transfer-progress clean package
+
+      - name: Verify production API before packaging offline activation
+        run: |
+          api=https://cadera.site/api/licenses/vephilim-economy
+          pub=$(curl --max-time 15 -fsS "$api")
+          [[ "$pub" =~ ^[a-zA-Z0-9_-]{43}$ ]]
+          echo "Pinned verification key $pub"
+          test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{}' "$api")" = 400
+          test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' https://cadera.site/api/admin/licenses)" = 403
+          printf '%s' "$pub" > cadera-public.key
+          jar --update --file target/CdrVephilimEconomy-1.7.0.jar cadera-public.key
+          test "$(unzip -p target/CdrVephilimEconomy-1.7.0.jar cadera-public.key)" = "$pub"
 
       - name: Upload plugin jar
         uses: actions/upload-artifact@v4
