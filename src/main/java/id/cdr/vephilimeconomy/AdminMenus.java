@@ -53,14 +53,16 @@ public final class AdminMenus implements Listener {
     public void click(InventoryClickEvent event) {
         Inventory top = event.getView().getTopInventory();
         if (!(top.getHolder() instanceof Menu menu)) return;
+        boolean previouslyCancelled = event.isCancelled();
         event.setCancelled(true);
+        if (previouslyCancelled) return;
         Runnable selected = menu.buttons.get(event.getRawSlot());
-        if (menu.pick != null && event.getClickedInventory() == event.getWhoClicked().getInventory()) {
+        if (menu.pick != null && event.getClickedInventory() == event.getView().getBottomInventory()) {
             ItemStack source = event.getCurrentItem();
             if (source == null || source.getType().isAir()) return;
             if (event.isRightClick() && event.getClick() == ClickType.RIGHT) {
                 // Only vanilla pickup/placement inside the player's own inventory.
-                if (!event.getCursor().getType().isAir() || !source.hasItemMeta()) event.setCancelled(false);
+                if (event.getCursor().getType().isAir() && !source.hasItemMeta()) event.setCancelled(false);
                 return;
             }
             if (source.hasItemMeta()) {
@@ -86,6 +88,7 @@ public final class AdminMenus implements Listener {
     @EventHandler
     public void drag(InventoryDragEvent event) {
         if (!(event.getView().getTopInventory().getHolder() instanceof Menu m)) return;
+        if (event.isCancelled()) return;
         event.setCancelled(true);
         if (m.pick == null || event.getOldCursor().hasItemMeta()
                 || event.getRawSlots().stream().noneMatch(i -> i < m.inventory.getSize())

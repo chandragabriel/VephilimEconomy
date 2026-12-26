@@ -59,7 +59,18 @@ public final class CdrVephilimEconomy extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
         ensureResource("shops.yml");
-        ensureResource("pricing.yml");
+        try {
+            StorageLayout.prepare(getDataFolder().toPath());
+            if (!new File(getDataFolder(), "settings/pricing.yml").exists()) {
+                try (var resource = java.util.Objects.requireNonNull(getResource("pricing.yml"))) {
+                    java.nio.file.Files.copy(resource, getDataFolder().toPath().resolve("settings/pricing.yml"));
+                }
+            }
+        } catch (IOException ex) {
+            getLogger().severe("Migrasi gagal: " + ex.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         ensureResource("gui/admin.yml");
 
         safetyState = new RuntimeSafetyState(getDataFolder(), getLogger());
@@ -95,7 +106,7 @@ public final class CdrVephilimEconomy extends JavaPlugin {
             return;
         }
 
-        StockRepository candidateStockRepository = new StockRepository(new File(getDataFolder(), "stock.yml"), getLogger());
+        StockRepository candidateStockRepository = new StockRepository(new File(getDataFolder(), "data/stock.yml"), getLogger());
         try {
             candidateStockRepository.load(initialRegistry);
         } catch (IOException exception) {
@@ -109,7 +120,7 @@ public final class CdrVephilimEconomy extends JavaPlugin {
         RuntimeSettings initialSettings;
         try {
             initialSettings = readSettingsStrictFromDisk();
-            reloadConfig();
+            applyConfiguration();
         } catch (IOException exception) {
             getLogger().severe("Gagal memuat config.yml secara aman: " + exception.getMessage());
             getServer().getPluginManager().disablePlugin(this);
@@ -303,7 +314,7 @@ public final class CdrVephilimEconomy extends JavaPlugin {
         shopGuiListener = newGuiListener;
         transactionStateListener = newStateListener;
 
-        reloadConfig();
+        applyConfiguration();
         logDiagnostics("Reload");
 
         int totalWarnings = candidate.configurationWarningCount() + newPricing.configurationWarningCount();
@@ -527,7 +538,7 @@ public final class CdrVephilimEconomy extends JavaPlugin {
     }
 
     private DynamicPricingService loadPricing(ShopRegistry registry) throws IOException {
-        DynamicPricingService service = new DynamicPricingService(new File(getDataFolder(), "pricing.yml"), getLogger());
+        DynamicPricingService service = new DynamicPricingService(new File(getDataFolder(), "settings/pricing.yml"), getLogger());
         try {
             service.load(registry);
         } catch (IllegalArgumentException exception) {
@@ -564,6 +575,13 @@ public final class CdrVephilimEconomy extends JavaPlugin {
         );
     }
 
+    private YamlConfiguration pendingMessages;
+
+    private void applyConfiguration() {
+        reloadConfig();
+        pendingMessages.getValues(false).forEach((key, value) -> getConfig().set("messages." + key, value));
+    }
+
     private RuntimeSettings readSettingsStrictFromDisk() throws IOException {
         File configFile = new File(getDataFolder(), "config.yml");
         YamlConfiguration yaml = new YamlConfiguration();
@@ -572,6 +590,7 @@ public final class CdrVephilimEconomy extends JavaPlugin {
         } catch (InvalidConfigurationException exception) {
             throw new IOException("Invalid YAML in config.yml: " + exception.getMessage(), exception);
         }
+        pendingMessages = StorageLayout.messages(getDataFolder().toPath(), yaml);
         return readSettings(yaml);
     }
 

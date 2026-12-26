@@ -184,10 +184,10 @@ public final class DoctorService {
             return;
         }
 
-        File main = new File(plugin.getDataFolder(), "stock.yml");
-        File backup = new File(plugin.getDataFolder(), "stock.yml.bak");
-        File marker = new File(plugin.getDataFolder(), "stock.yml.initialized");
-        File temp = new File(plugin.getDataFolder(), "stock.yml.tmp");
+        File main = new File(plugin.getDataFolder(), "data/stock.yml");
+        File backup = new File(plugin.getDataFolder(), "data/stock.yml.bak");
+        File marker = new File(plugin.getDataFolder(), "data/stock.yml.initialized");
+        File temp = new File(plugin.getDataFolder(), "data/stock.yml.tmp");
 
         SnapshotStatus mainStatus = inspectSnapshot(main, true);
         checks.add(new Check(mainStatus.level(), "stock.yml", mainStatus.detail()));
