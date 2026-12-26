@@ -1,5 +1,5 @@
 name: CdrVephilimEconomy
-version: '1.6.0'
+version: '1.7.0'
 main: id.cdr.vephilimeconomy.CdrVephilimEconomy
 api-version: '1.21.11'
 authors: [MenkiPlugcore]

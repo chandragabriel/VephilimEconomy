@@ -55,8 +55,16 @@ public final class CdrVephilimEconomy extends JavaPlugin {
     private ShopGuiListener shopGuiListener;
     private PlayerTransactionStateListener transactionStateListener;
 
+    private id.cdr.vephilimeconomy.license.LicenseGate gate;
+
     @Override
     public void onEnable() {
+        ensureResource("license.yml");
+        gate = new id.cdr.vephilimeconomy.license.LicenseGate(this, this::startEconomy);
+        gate.begin();
+    }
+
+    private void startEconomy() {
         saveDefaultConfig();
         ensureResource("shops.yml");
         try {
@@ -169,6 +177,7 @@ public final class CdrVephilimEconomy extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (gate != null) gate.close();
         if (menus != null) menus.reset();
         closeOpenShopInventories();
         unregisterRuntimeListeners();

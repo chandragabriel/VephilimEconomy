@@ -21,13 +21,22 @@ jobs:
           java-version: '21'
           cache: maven
 
+      - name: Pin Cadera verification key when the production API is available
+        run: |
+          if pub=$(curl -fsS --max-time 15 https://cadera.site/api/licenses/vephilim-economy) && [[ "$pub" =~ ^[a-zA-Z0-9_-]{43}$ ]]; then
+            printf '%s' "$pub" > src/main/resources/cadera-public.key
+            echo "Pinned verification key $pub"
+          else
+            echo "::warning::Online-only build. Rebuild after Cadera deployment for offline support."
+          fi
+
       - name: Build
         run: mvn --batch-mode --no-transfer-progress clean package
 
       - name: Upload plugin jar
         uses: actions/upload-artifact@v4
         with:
-          name: CdrVephilimEconomy-1.6.0
+          name: CdrVephilimEconomy-1.7.0
           path: target/CdrVephilimEconomy-*.jar
           if-no-files-found: error
 
@@ -37,6 +46,6 @@ jobs:
       - name: Upload ItemsAdder contents
         uses: actions/upload-artifact@v4
         with:
-          name: VephilimEconomy-ItemsAdder-1.6.0
+          name: VephilimEconomy-ItemsAdder-1.7.0
           path: target/pack/
           if-no-files-found: error
