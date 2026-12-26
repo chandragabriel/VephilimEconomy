@@ -13,8 +13,8 @@ import static org.mockito.Mockito.*;
 
 public class ShopRenderTest {
     @Test public void fullMenuReadsBalanceOnceAndRefreshesNextTime() {
-        JavaPlugin plugin = mock(JavaPlugin.class);
-        when(plugin.getName()).thenReturn("CVE");
+        JavaPlugin plugin = mock(JavaPlugin.class, call ->
+                call.getMethod().getReturnType() == String.class ? "cve" : RETURNS_DEFAULTS.answer(call));
         EconomyBridge economy = mock(EconomyBridge.class);
         when(economy.format(anyDouble())).thenReturn("10");
         var gui = spy(new ShopGuiService(plugin, mock(StockRepository.class), economy, null, 16));

@@ -213,8 +213,12 @@ public final class CdrVephilimEconomy extends JavaPlugin {
         return categories.backup().getFileName().toString();
     }
 
+    public boolean hasActiveTrades() {
+        return transactionService != null && transactionService.inFlightCount() != 0;
+    }
+
     public synchronized ReloadResult reloadFromDisk(boolean hard) {
-        if (transactionService != null && transactionService.inFlightCount() != 0)
+        if (hasActiveTrades())
             return new ReloadResult(false, "Tunggu transaksi aktif selesai sebelum reload.");
         try {
             if (hard) {
@@ -233,7 +237,7 @@ public final class CdrVephilimEconomy extends JavaPlugin {
     }
 
     public synchronized ReloadResult reloadRuntime() {
-        if (transactionService != null && transactionService.inFlightCount() != 0)
+        if (hasActiveTrades())
             return new ReloadResult(false, "Tunggu transaksi aktif selesai sebelum reload.");
         if (!isEnabled() || stockRepository == null || economy == null || safetyState == null || pendingJournal == null) {
             return new ReloadResult(false, "Plugin belum berada pada runtime state yang dapat direload.");

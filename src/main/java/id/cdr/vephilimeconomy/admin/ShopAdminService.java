@@ -228,6 +228,7 @@ public final class ShopAdminService {
 
     public synchronized Result pricing(String actor, String shop, String item, String key,
                                        double value, String expected) {
+        if (plugin.hasActiveTrades()) return Result.fail("Tunggu transaksi aktif selesai.");
         if (mutationJournal.isBlocked() || plugin.isEconomySafetyStopped())
             return Result.fail("Periksa safety dan recovery dahulu.");
         if (!java.util.Set.of("global", "enabled", "target-stock-ratio", "sensitivity",
@@ -404,6 +405,7 @@ public final class ShopAdminService {
 
     public synchronized Result changeRuntimeStock(String actor, String rawShopId, String rawListingId,
                                                   StockOperation operation, int value) {
+        if (plugin.hasActiveTrades()) return Result.fail("Tunggu transaksi aktif selesai.");
         if (mutationJournal.isBlocked()) {
             return Result.fail("Stock admin diblokir karena admin mutation recovery belum sehat: "
                     + mutationJournal.statusSummary());
@@ -465,6 +467,7 @@ public final class ShopAdminService {
     }
 
     private synchronized Result mutate(String actor, String action, String detail, YamlMutation mutation) {
+        if (plugin.hasActiveTrades()) return Result.fail("Tunggu transaksi aktif selesai.");
         if (mutationJournal.isBlocked()) {
             return Result.fail("Mutation diblokir karena admin mutation recovery belum sehat: "
                     + mutationJournal.statusSummary());
