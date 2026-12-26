@@ -37,7 +37,7 @@ public final class LicenseGate {
         if (viewer == null || code == null || expires <= now()) return;
         String formatted = code.substring(0,4)+"-"+code.substring(4,8)+"-"+code.substring(8);
         viewer.sendMessage("Cadera Connect | "+formatted+" | "+(expires-now())+" detik tersisa");
-        viewer.sendMessage("https://cadera.site/connect → Plugin Saya → pilih server. Jangan bagikan kode.");
+        viewer.sendMessage("https://cadera.site/dashboard → Plugin Saya → pilih server. Jangan bagikan kode.");
     }
 
     private void standby() {

@@ -161,7 +161,7 @@ public final class CdrVephilimEconomy extends JavaPlugin {
         command.setExecutor((sender, cmd, label, args) -> {
             if (args.length == 1 && (args[0].equalsIgnoreCase("activate") || args[0].equalsIgnoreCase("deactivate"))) {
                 if (sender.hasPermission("cdrvephilimeconomy.admin"))
-                    sender.sendMessage("Economy aktif. Untuk melepas, buka https://cadera.site/connect → Plugin Saya → Lepaskan atau hubungi owner lisensi.");
+                    sender.sendMessage("Economy aktif. Untuk melepas, buka https://cadera.site/dashboard → Plugin Saya → Lepaskan atau hubungi owner lisensi.");
                 return true;
             }
             return commandHandler.onCommand(sender, cmd, label, args);
