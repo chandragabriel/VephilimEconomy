@@ -27,6 +27,8 @@ public final class CitizensNpcListener implements Listener {
 
     @EventHandler
     public void onNpcRightClick(NPCRightClickEvent event) {
+        if (plugin instanceof id.cdr.vephilimeconomy.CdrVephilimEconomy economy
+                && economy.menus() != null && economy.menus().select(event)) return;
         Shop shop = registry.findByNpcId(event.getNPC().getId()).orElse(null);
         if (shop == null || !shop.enabled()) {
             return;

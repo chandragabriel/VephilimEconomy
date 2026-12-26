@@ -1,5 +1,5 @@
 name: CdrVephilimEconomy
-version: '1.0.0-RC1'
+version: '1.1.0'
 main: id.cdr.vephilimeconomy.CdrVephilimEconomy
 api-version: '1.21.11'
 authors: [MenkiPlugcore]
@@ -10,7 +10,7 @@ depend: [Citizens, Vault]
 commands:
   cve:
     description: Administrative, market pricing, RP market events, and economy governance command for CdrVephilimEconomy.
-    usage: /cve <reload|status|doctor|safety|shop|governance|pricing|market>
+    usage: /cve <admin|backup|reload|status|doctor|safety|shop|governance|pricing|market>
     aliases: [veconomy]
 
 permissions:

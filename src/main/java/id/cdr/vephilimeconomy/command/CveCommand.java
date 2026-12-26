@@ -95,8 +95,23 @@ public final class CveCommand implements CommandExecutor, TabCompleter {
         }
 
         switch (sub) {
+            case "admin" -> {
+                if (sender instanceof org.bukkit.entity.Player player) plugin.menus().open(player);
+                else sender.sendMessage("Gunakan dalam game.");
+                return true;
+            }
+            case "backup" -> {
+                try {
+                    sender.sendMessage("Backup: backups/" + plugin.backupShop());
+                } catch (java.io.IOException ex) {
+                    sender.sendMessage("Backup gagal: " + ex.getMessage());
+                }
+                return true;
+            }
             case "reload" -> {
-                CdrVephilimEconomy.ReloadResult result = plugin.reloadRuntime();
+                if (args.length > 2 || (args.length == 2 && !args[1].equalsIgnoreCase("hard")))
+                    return usage(sender, "/cve reload [hard]");
+                CdrVephilimEconomy.ReloadResult result = plugin.reloadFromDisk(args.length == 2);
                 sender.sendMessage((result.success() ? "§a" : "§c") + "[CVE] " + result.message());
                 return true;
             }
@@ -676,6 +691,8 @@ public final class CveCommand implements CommandExecutor, TabCompleter {
             String input = args[0].toLowerCase(Locale.ROOT);
             List<String> result = new ArrayList<>();
             if (hasAdmin(sender)) {
+                addIfStarts(result, "admin", input);
+                addIfStarts(result, "backup", input);
                 addIfStarts(result, "reload", input);
                 addIfStarts(result, "status", input);
                 addIfStarts(result, "doctor", input);
@@ -685,6 +702,8 @@ public final class CveCommand implements CommandExecutor, TabCompleter {
             if (governance.canViewGovernance(sender) || approvals.canView(sender)) addIfStarts(result, "governance", input);
             return result;
         }
+        if (args.length == 2 && hasAdmin(sender) && args[0].equalsIgnoreCase("reload"))
+            return "hard".startsWith(args[1].toLowerCase(Locale.ROOT)) ? List.of("hard") : List.of();
         if (args[0].equalsIgnoreCase("shop")) return completeShop(sender, args);
         if (args[0].equalsIgnoreCase("governance")) return completeGovernance(sender, args);
         if (!hasAdmin(sender)) return Collections.emptyList();

@@ -85,6 +85,8 @@ public final class CdrVephilimEconomy extends JavaPlugin {
 
         ShopRegistry initialRegistry = new ShopRegistry();
         try {
+            categories = new id.cdr.vephilimeconomy.shop.CategoryStore(getDataFolder().toPath(), getLogger());
+            categories.initialize();
             initialRegistry.load(new File(getDataFolder(), "shops.yml"), getLogger());
         } catch (IOException exception) {
             getLogger().severe("Gagal memuat shops.yml secara aman: " + exception.getMessage());
@@ -133,12 +135,16 @@ public final class CdrVephilimEconomy extends JavaPlugin {
         CveCommand commandHandler = new CveCommand(this);
         command.setExecutor(commandHandler);
         command.setTabCompleter(commandHandler);
+        menus = new AdminMenus(this);
+        getServer().getPluginManager().registerEvents(menus, this);
 
         logDiagnostics("Startup");
     }
 
     @Override
     public void onDisable() {
+        if (menus != null) menus.reset();
+        if (menus != null) menus.reset();
         closeOpenShopInventories();
         unregisterRuntimeListeners();
 
@@ -169,6 +175,33 @@ public final class CdrVephilimEconomy extends JavaPlugin {
         shopRegistry = null;
         guiService = null;
         economy = null;
+    }
+
+    private id.cdr.vephilimeconomy.shop.CategoryStore categories;
+    private AdminMenus menus;
+    public AdminMenus menus() { return menus; }
+    public id.cdr.vephilimeconomy.shop.CategoryStore categories() { return categories; }
+
+    public String backupShop() throws IOException {
+        stockRepository.flush();
+        return categories.backup().getFileName().toString();
+    }
+
+    public synchronized ReloadResult reloadFromDisk(boolean hard) {
+        try {
+            if (hard) {
+                if (pendingJournal.scanPending().total() > 0)
+                    return new ReloadResult(false, "Ada transaksi pending. Cek /cve safety.");
+                backupShop();
+            }
+            String previous = categories.importFiles();
+            ReloadResult result = reloadRuntime();
+            if (!result.success()) categories.restore(previous);
+            if (result.success() && hard) return new ReloadResult(true, "Hard reload: " + result.message());
+            return result;
+        } catch (IOException ex) {
+            return new ReloadResult(false, "Reload gagal: " + ex.getMessage());
+        }
     }
 
     public synchronized ReloadResult reloadRuntime() {
@@ -596,7 +629,7 @@ public final class CdrVephilimEconomy extends JavaPlugin {
                     + ", reason=" + safetyState.reason());
         }
         if (shopRegistry.activeBindingCount() == 0) {
-            getLogger().warning("Tidak ada active NPC binding. Gunakan /cve shop bind dan /cve shop enable, atau edit shops.yml lalu /cve reload.");
+            getLogger().warning("Tidak ada active NPC binding. Gunakan /cve shop bind dan /cve shop enable, atau edit shops/*.yml lalu /cve reload.");
         }
     }
 
