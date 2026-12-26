@@ -6,6 +6,9 @@ import id.cdr.vephilimeconomy.shop.ShopRegistry;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
+import id.cdr.vephilimeconomy.shop.TradingHours;
+import java.time.LocalDate;
+import java.util.UUID;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -26,6 +29,9 @@ public final class StockRepository {
     private final File tempFile;
     private final File initializedMarker;
     private final Logger logger;
+    private final Map<String, Integer> usage = new HashMap<>();
+    private final Map<String, Long> due = new HashMap<>();
+    private LocalDate day = LocalDate.now(TradingHours.ZONE);
     private final Map<String, Integer> stocks = new HashMap<>();
 
     public StockRepository(File file, Logger logger) {
@@ -47,6 +53,21 @@ public final class StockRepository {
 
         LoadResult loaded = loadBestSnapshot(registry);
         YamlConfiguration yaml = loaded.yaml();
+        usage.clear();
+        due.clear();
+        day = LocalDate.now(TradingHours.ZONE);
+        if (day.toString().equals(yaml.getString("trade.day"))) {
+            var counts = yaml.getConfigurationSection("trade.usage");
+            if (counts != null) for (String id : counts.getKeys(false)) {
+                if (!counts.isInt(id) || counts.getInt(id) < 0) throw new IOException("Kuota rusak: " + id);
+                usage.put(id, counts.getInt(id));
+            }
+        }
+        var schedule = yaml.getConfigurationSection("trade.due");
+        if (schedule != null) for (String id : schedule.getKeys(false)) {
+            if (schedule.getLong(id) <= 0) throw new IOException("Jadwal restock rusak: " + id);
+            due.put(id, schedule.getLong(id));
+        }
         boolean changed = loaded.recovered() || yaml.getInt("meta.schema", -1) != SCHEMA_VERSION;
 
         for (Shop shop : registry.all()) {
@@ -156,8 +177,8 @@ public final class StockRepository {
         String key = key(shopId, listing.id());
         Integer previous = stocks.put(key, newStock);
         try {
-            persist();
             ensureInitializedMarker();
+            persist();
         } catch (IOException exception) {
             if (previous == null) {
                 stocks.remove(key);
@@ -166,6 +187,73 @@ public final class StockRepository {
             }
             cleanupStaleTemp();
             throw exception;
+        }
+    }
+
+    public synchronized int remaining(Shop shop, UUID player, LocalDate date) {
+        if (shop.hours().dailyLimit() == 0) return Integer.MAX_VALUE;
+        int used = day.equals(date) ? usage.getOrDefault(key(shop.id(), player.toString()), 0) : 0;
+        return Math.max(0, shop.hours().dailyLimit() - used);
+    }
+
+    public synchronized void trade(Shop shop, ShopListing listing, int value, UUID player,
+                                   int amount, LocalDate date) throws IOException {
+        if (shop.hours().dailyLimit() == 0) {
+            if (!listing.supply().unlimited()) setStock(shop.id(), listing, value);
+            return;
+        }
+        if (amount <= 0 || remaining(shop, player, date) < amount) throw new IOException("Kuota tidak cukup");
+        if (!day.equals(date)) {
+            usage.clear();
+            day = date;
+        }
+        String id = key(shop.id(), player.toString());
+        int previous = usage.getOrDefault(id, 0);
+        usage.put(id, previous + amount);
+        try {
+            setStock(shop.id(), listing, value);
+        } catch (IOException | RuntimeException ex) {
+            usage.put(id, previous);
+            throw ex;
+        }
+    }
+
+    public synchronized int restock(ShopRegistry registry, long now) throws IOException {
+        Map<String, Long> next = new HashMap<>();
+        Map<String, Integer> before = new HashMap<>();
+        for (Shop shop : registry.all()) {
+            if (!shop.enabled()) continue;
+            for (ShopListing listing : shop.listings().values()) {
+                var supply = listing.supply();
+                if (supply.unlimited() || supply.minutes() == 0 || !listing.mode().canBuy()) continue;
+                String stockId = key(shop.id(), listing.id());
+                String timer = stockId + "|" + supply.minutes();
+                long interval = supply.minutes() * 60000L;
+                long deadline = due.getOrDefault(timer, now + interval);
+                if (now >= deadline) {
+                    int current = stocks.get(stockId);
+                    int updated = supply.refill(current, listing.maxStock());
+                    if (current != updated) {
+                        before.put(stockId, current);
+                        stocks.put(stockId, updated);
+                    }
+                    deadline = now + interval;
+                }
+                next.put(timer, deadline);
+            }
+        }
+        if (due.equals(next)) return 0;
+        var old = new HashMap<>(due);
+        due.clear();
+        due.putAll(next);
+        try {
+            persist();
+            return before.size();
+        } catch (IOException ex) {
+            stocks.putAll(before);
+            due.clear();
+            due.putAll(old);
+            throw ex;
         }
     }
 
@@ -233,6 +321,9 @@ public final class StockRepository {
         }
 
         YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("trade.day", day.toString());
+        usage.forEach((id, count) -> yaml.set("trade.usage." + id, count));
+        due.forEach((id, time) -> yaml.set("trade.due." + id, time));
         yaml.set("meta.schema", SCHEMA_VERSION);
         yaml.set("meta.updated-at", Instant.now().toString());
         for (Map.Entry<String, Integer> entry : stocks.entrySet()) {

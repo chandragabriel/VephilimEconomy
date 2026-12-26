@@ -148,6 +148,15 @@ public final class CdrVephilimEconomy extends JavaPlugin {
         command.setExecutor(commandHandler);
         command.setTabCompleter(commandHandler);
         menus = new AdminMenus(this);
+        getServer().getScheduler().runTaskTimer(this, () -> {
+            if (safetyState.isStopped() || transactionService.inFlightCount() != 0) return;
+            try {
+                int changed = stockRepository.restock(shopRegistry, System.currentTimeMillis());
+                if (changed > 0) getLogger().info("Restock otomatis: " + changed + " listing.");
+            } catch (IOException ex) {
+                getLogger().severe("Restock dibatalkan: " + ex.getMessage());
+            }
+        }, 20L, 200L);
         getServer().getPluginManager().registerEvents(menus, this);
 
         logDiagnostics("Startup");

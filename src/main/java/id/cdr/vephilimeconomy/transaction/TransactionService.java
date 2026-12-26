@@ -116,12 +116,20 @@ public final class TransactionService {
                 if (safetyState.isStopped()) {
                     return safetyStopped(transactionId, shop, listing, type, amount);
                 }
+                var moment = Instant.now();
+                var date = moment.atZone(id.cdr.vephilimeconomy.shop.TradingHours.ZONE).toLocalDate();
+                if (!shop.enabled() || !shop.hours().open(moment))
+                    return reject(transactionId, player, shop, listing, type, amount,
+                            TransactionFailure.NOT_ALLOWED, "Shop closed");
+                if (stocks.remaining(shop, playerId, date) < amount)
+                    return reject(transactionId, player, shop, listing, type, amount,
+                            TransactionFailure.NOT_ALLOWED, "Daily limit reached");
                 var template = listing.template();
                 if (template == null) return reject(transactionId, player, shop, listing, type, amount,
                         TransactionFailure.NOT_ALLOWED, "Item template unavailable: " + listing.id());
                 return type == TransactionType.BUY
-                        ? buy(transactionId, player, shop, listing, template, amount, expectedUnitPrice)
-                        : sell(transactionId, player, shop, listing, template, amount, expectedUnitPrice);
+                        ? buy(transactionId, player, shop, listing, template, date, amount, expectedUnitPrice)
+                        : sell(transactionId, player, shop, listing, template, date, amount, expectedUnitPrice);
             } finally {
                 lock.unlock();
             }
@@ -151,7 +159,7 @@ public final class TransactionService {
         return inFlightPlayers.size();
     }
 
-    private TransactionResult buy(UUID tx, Player player, Shop shop, ShopListing listing, org.bukkit.inventory.ItemStack template,
+    private TransactionResult buy(UUID tx, Player player, Shop shop, ShopListing listing, org.bukkit.inventory.ItemStack template, java.time.LocalDate date,
                                   int amount, double expectedUnitPrice) {
         int stockBefore = stocks.getStock(shop.id(), listing.id());
         double unitPrice = quote(shop, listing, stockBefore, TransactionType.BUY);
@@ -161,7 +169,7 @@ public final class TransactionService {
                     "displayed=" + expectedUnitPrice + "; current=" + unitPrice,
                     stockBefore, unitPrice);
         }
-        if (stockBefore < amount) {
+        if (!listing.supply().unlimited() && stockBefore < amount) {
             return rejectAtPrice(tx, player, shop, listing, TransactionType.BUY, amount,
                     TransactionFailure.INSUFFICIENT_STOCK,
                     "requested=" + amount + "; available=" + stockBefore,
@@ -251,9 +259,9 @@ public final class TransactionService {
                     amount, stockBefore, unitPrice, detail);
         }
 
-        int stockAfter = stockBefore - amount;
+        int stockAfter = listing.supply().unlimited() ? stockBefore : stockBefore - amount;
         try {
-            stocks.setStock(shop.id(), listing, stockAfter);
+            stocks.trade(shop, listing, stockAfter, player.getUniqueId(), amount, date);
         } catch (IOException exception) {
             boolean itemRollback = InventoryUtil.removePlain(player.getInventory(), template, amount);
             boolean moneyRollback = false;
@@ -291,7 +299,7 @@ public final class TransactionService {
         return result;
     }
 
-    private TransactionResult sell(UUID tx, Player player, Shop shop, ShopListing listing, org.bukkit.inventory.ItemStack template,
+    private TransactionResult sell(UUID tx, Player player, Shop shop, ShopListing listing, org.bukkit.inventory.ItemStack template, java.time.LocalDate date,
                                    int amount, double expectedUnitPrice) {
         int stockBefore = stocks.getStock(shop.id(), listing.id());
         double unitPrice = quote(shop, listing, stockBefore, TransactionType.SELL);
@@ -301,7 +309,7 @@ public final class TransactionService {
                     "displayed=" + expectedUnitPrice + "; current=" + unitPrice,
                     stockBefore, unitPrice);
         }
-        if ((long) stockBefore + amount > listing.maxStock()) {
+        if (!listing.supply().unlimited() && (long) stockBefore + amount > listing.maxStock()) {
             return rejectAtPrice(tx, player, shop, listing, TransactionType.SELL, amount,
                     TransactionFailure.MAX_STOCK,
                     "current=" + stockBefore + "; requested=" + amount + "; max=" + listing.maxStock(),
@@ -382,9 +390,9 @@ public final class TransactionService {
                     amount, stockBefore, unitPrice, detail);
         }
 
-        int stockAfter = stockBefore + amount;
+        int stockAfter = listing.supply().unlimited() ? stockBefore : stockBefore + amount;
         try {
-            stocks.setStock(shop.id(), listing, stockAfter);
+            stocks.trade(shop, listing, stockAfter, player.getUniqueId(), amount, date);
         } catch (IOException exception) {
             EconomyBridge.OperationResult moneyRollbackResult = economy.withdraw(player, total);
             boolean moneyRollback = moneyRollbackResult.success();

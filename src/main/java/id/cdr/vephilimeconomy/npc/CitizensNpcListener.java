@@ -42,6 +42,10 @@ public final class CitizensNpcListener implements Listener {
             return;
         }
 
+        if (!shop.hours().open(java.time.Instant.now())) {
+            event.getClicker().sendMessage("Toko tutup. Jam buka " + shop.hours().label());
+            return;
+        }
         gui.open(event.getClicker(), shop);
     }
 }
