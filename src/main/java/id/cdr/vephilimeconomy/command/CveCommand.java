@@ -397,6 +397,12 @@ public final class CveCommand implements CommandExecutor, TabCompleter {
                 send(sender, service.setManager(sender.getName(), args[2], join(args, 3)));
                 return true;
             }
+            case "style" -> {
+                if (args.length != 5) return usage(sender, "/cve shop style <shop> <icon|theme|pattern|decoration> <value>");
+                if (!requireShop(sender, EDIT, GovernanceCapability.EDIT, args[2])) return true;
+                send(sender, service.style(sender.getName(), args[2], args[3], args[4]));
+                return true;
+            }
             case "additem" -> {
                 if (args.length < 11) {
                     return usage(sender, "/cve shop additem <shop> <listing> <material|hand> <slot> <mode> <buy> <sell> <initial> <max>");
@@ -417,7 +423,16 @@ public final class CveCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage("§cParameter additem invalid. Mode: BUY/SELL/BUY_SELL; angka wajib valid.");
                     return true;
                 }
-                send(sender, service.addItem(sender.getName(), args[2], args[3], material, slot, mode, buy, sell, initial, max));
+                var source = id.cdr.vephilimeconomy.shop.ItemSource.PLAIN;
+                if (args.length > 11 && args[11].equals("from-menu")) {
+                    if (!(sender instanceof Player admin) || !hasAdmin(admin)) return true;
+                    source = plugin.menus().selection(admin);
+                    if (source == null || source.resolve(material) == null) {
+                        sender.sendMessage("Template tidak tersedia atau telah berubah.");
+                        return true;
+                    }
+                }
+                send(sender, service.addItem(sender.getName(), args[2], args[3], material, slot, mode, buy, sell, initial, max, source));
                 return true;
             }
             case "removeitem" -> {

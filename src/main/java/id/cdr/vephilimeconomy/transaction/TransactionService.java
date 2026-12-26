@@ -116,9 +116,12 @@ public final class TransactionService {
                 if (safetyState.isStopped()) {
                     return safetyStopped(transactionId, shop, listing, type, amount);
                 }
+                var template = listing.template();
+                if (template == null) return reject(transactionId, player, shop, listing, type, amount,
+                        TransactionFailure.NOT_ALLOWED, "Item template unavailable: " + listing.id());
                 return type == TransactionType.BUY
-                        ? buy(transactionId, player, shop, listing, amount, expectedUnitPrice)
-                        : sell(transactionId, player, shop, listing, amount, expectedUnitPrice);
+                        ? buy(transactionId, player, shop, listing, template, amount, expectedUnitPrice)
+                        : sell(transactionId, player, shop, listing, template, amount, expectedUnitPrice);
             } finally {
                 lock.unlock();
             }
@@ -148,7 +151,7 @@ public final class TransactionService {
         return inFlightPlayers.size();
     }
 
-    private TransactionResult buy(UUID tx, Player player, Shop shop, ShopListing listing,
+    private TransactionResult buy(UUID tx, Player player, Shop shop, ShopListing listing, org.bukkit.inventory.ItemStack template,
                                   int amount, double expectedUnitPrice) {
         int stockBefore = stocks.getStock(shop.id(), listing.id());
         double unitPrice = quote(shop, listing, stockBefore, TransactionType.BUY);
@@ -164,7 +167,7 @@ public final class TransactionService {
                     "requested=" + amount + "; available=" + stockBefore,
                     stockBefore, unitPrice);
         }
-        if (!InventoryUtil.canFit(player.getInventory(), listing.material(), amount)) {
+        if (!InventoryUtil.canFit(player.getInventory(), template, amount)) {
             return rejectAtPrice(tx, player, shop, listing, TransactionType.BUY, amount,
                     TransactionFailure.INVENTORY_FULL, "insufficient inventory capacity",
                     stockBefore, unitPrice);
@@ -213,7 +216,7 @@ public final class TransactionService {
                     amount, stockBefore, unitPrice, detail);
         }
 
-        if (!InventoryUtil.addPlain(player.getInventory(), listing.material(), amount)) {
+        if (!InventoryUtil.addPlain(player.getInventory(), template, amount)) {
             EconomyBridge.OperationResult refund = economy.deposit(player, total);
             if (!refund.success()) {
                 String detail = "CRITICAL: inventory mutation failed and money refund failed: " + refund.errorMessage();
@@ -232,7 +235,7 @@ public final class TransactionService {
         try {
             pending = journal.advance(pending, PendingTransactionJournal.Stage.ITEM_ADDED);
         } catch (IOException exception) {
-            boolean itemRollback = InventoryUtil.removePlain(player.getInventory(), listing.material(), amount);
+            boolean itemRollback = InventoryUtil.removePlain(player.getInventory(), template, amount);
             boolean moneyRollback = false;
             String rollbackDetail;
             if (itemRollback) {
@@ -252,7 +255,7 @@ public final class TransactionService {
         try {
             stocks.setStock(shop.id(), listing, stockAfter);
         } catch (IOException exception) {
-            boolean itemRollback = InventoryUtil.removePlain(player.getInventory(), listing.material(), amount);
+            boolean itemRollback = InventoryUtil.removePlain(player.getInventory(), template, amount);
             boolean moneyRollback = false;
             String rollbackDetail;
 
@@ -288,7 +291,7 @@ public final class TransactionService {
         return result;
     }
 
-    private TransactionResult sell(UUID tx, Player player, Shop shop, ShopListing listing,
+    private TransactionResult sell(UUID tx, Player player, Shop shop, ShopListing listing, org.bukkit.inventory.ItemStack template,
                                    int amount, double expectedUnitPrice) {
         int stockBefore = stocks.getStock(shop.id(), listing.id());
         double unitPrice = quote(shop, listing, stockBefore, TransactionType.SELL);
@@ -304,7 +307,7 @@ public final class TransactionService {
                     "current=" + stockBefore + "; requested=" + amount + "; max=" + listing.maxStock(),
                     stockBefore, unitPrice);
         }
-        int owned = InventoryUtil.countPlain(player.getInventory(), listing.material());
+        int owned = InventoryUtil.countPlain(player.getInventory(), template);
         if (owned < amount) {
             return rejectAtPrice(tx, player, shop, listing, TransactionType.SELL, amount,
                     TransactionFailure.INSUFFICIENT_ITEMS,
@@ -329,7 +332,7 @@ public final class TransactionService {
                     amount, stockBefore, unitPrice, detail);
         }
 
-        if (!InventoryUtil.removePlain(player.getInventory(), listing.material(), amount)) {
+        if (!InventoryUtil.removePlain(player.getInventory(), template, amount)) {
             String detail = "item removal failed after pre-validation";
             if (!cleanupJournal(pending, tx, "item removal failure cleanup")) {
                 detail += "; journalCleanup=false";
@@ -341,7 +344,7 @@ public final class TransactionService {
         try {
             pending = journal.advance(pending, PendingTransactionJournal.Stage.ITEM_REMOVED);
         } catch (IOException exception) {
-            boolean restored = InventoryUtil.addPlain(player.getInventory(), listing.material(), amount);
+            boolean restored = InventoryUtil.addPlain(player.getInventory(), template, amount);
             String detail = "journal stage ITEM_REMOVED failed: " + exception.getMessage()
                     + "; itemRollback=" + restored;
             tripSafety(tx, detail);
@@ -351,7 +354,7 @@ public final class TransactionService {
 
         EconomyBridge.OperationResult deposit = economy.deposit(player, total);
         if (!deposit.success()) {
-            boolean restored = InventoryUtil.addPlain(player.getInventory(), listing.material(), amount);
+            boolean restored = InventoryUtil.addPlain(player.getInventory(), template, amount);
             String detail = "deposit failed: " + deposit.errorMessage() + "; itemRollback=" + restored;
             if (!restored) {
                 tripSafety(tx, detail);
@@ -369,7 +372,7 @@ public final class TransactionService {
             boolean moneyRollback = moneyRollbackResult.success();
             boolean itemRollback = false;
             if (moneyRollback) {
-                itemRollback = InventoryUtil.addPlain(player.getInventory(), listing.material(), amount);
+                itemRollback = InventoryUtil.addPlain(player.getInventory(), template, amount);
             }
             String detail = "journal stage MONEY_DEPOSITED failed: " + exception.getMessage()
                     + "; moneyRollback=" + moneyRollback
@@ -389,7 +392,7 @@ public final class TransactionService {
             String rollbackDetail;
 
             if (moneyRollback) {
-                itemRollback = InventoryUtil.addPlain(player.getInventory(), listing.material(), amount);
+                itemRollback = InventoryUtil.addPlain(player.getInventory(), template, amount);
                 rollbackDetail = "moneyRollback=true; itemRollback=" + itemRollback;
             } else {
                 rollbackDetail = "moneyRollback=false; itemRollback=SKIPPED_TO_AVOID_MONEY_AND_ITEM_DUPLICATION"

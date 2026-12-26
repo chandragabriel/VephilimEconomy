@@ -1,3 +1,52 @@
+## v1.3.0 • ItemsAdder dan editor tampilan
+
+Versi ini mencakup v1.1 dan v1.2. Cadangkan folder plugin lengkap ketika server mati. Uji pada salinan server dengan provider ekonomi terpisah sebelum produksi. Ikuti catatan migrasi v1.2 di bawah jika masih memakai lokasi stok lama.
+
+### Instalasi
+
+1. Ekstrak JAR dari artifact CdrVephilimEconomy-1.3.0 ke plugins. Sisakan satu versi plugin.
+2. Untuk tema, ekstrak artifact VephilimEconomy-ItemsAdder-1.3.0 ke plugins sehingga ada `plugins/ItemsAdder/contents/vephilim_economy/shop.yml`. Jangan menimpa namespace lain.
+3. Jalankan server. Muat konten dengan `/iareload`, bangun pack dengan `/iazip`, lalu pastikan klien memakai pack terbaru.
+4. Buka `/cve admin` → kategori → Pengaturan toko → Tampilan toko. Pilih ocean, amber atau none. Pilih ikon kategori, dekorasi dan pola border, bottom atau empty. Dekorasi hanya mengisi slot kosong. Preview tidak menjalankan transaksi. Tema default none. Tanpa API/tema yang tersedia, judul biasa digunakan.
+
+### Menambah item
+
+Klik Tambah dari inventory, klik kiri item sumber, pilih slot kosong lalu atur harga dan stok. Item sumber tidak dikonsumsi. Gunakan item template yang memang boleh diduplikasi. Hindari item berisi barang, ID unik, data pribadi, atau item yang terikat pada seorang pemain. Metadata disalin dari satu unit dengan batas 64 KiB teks Base64. Perintah additem berbasis material tetap untuk item polos.
+
+Contoh bagian kategori di shops/ore.yml (sesuaikan material dasar dan ID dengan pack sendiri).
+
+```yaml
+shops:
+  ore:
+    enabled: false
+    npc-id: -1
+    size: 27
+    gui:
+      theme: ocean
+      icon: DIAMOND
+      decoration: BLUE_STAINED_GLASS_PANE
+      pattern: border
+    listings:
+      crystal:
+        material: AMETHYST_SHARD
+        itemsadder: "contoh:crystal"
+        slot: 13
+        mode: BUY_SELL
+        buy-price: 50
+        sell-price: 25
+        initial-stock: 8
+        max-stock: 64
+```
+
+GUI menyimpan snapshot item-data beserta ID ItemsAdder jika dikenali. Untuk listing ItemsAdder manual tanpa snapshot, template diambil dari registry saat transaksi. Jika ID, material atau snapshot tidak cocok, listing tidak dapat diperdagangkan. Setelah mengganti model atau metadata di pack, periksa ulang template. Jangan menghapus item-data untuk barang custom non-ItemsAdder karena itu akan menjadikan listing material polos.
+
+### Uji gabungan di server
+
+- Cek ukuran 9, 18, 27, 36, 45, 54 dengan kedua tema. Bandingkan preview dan tampilan NPC. Periksa area inventory bawah dan perataan judul.
+- Siapkan item polos serta dua item custom berbeda dengan material dasar sama. Jual satu jenis dan periksa jenis lain tetap utuh. Beli ulang dan periksa nama, lore, enchantment dan data custom.
+- Uji inventory penuh, stok kosong, item rusak, shift-click, reload pack, NPC yang tidak aktif, dan ID ItemsAdder yang hilang. Pastikan transaksi yang ditolak tidak mengubah saldo, stok atau inventory.
+- Ikuti juga pengujian binding, migrasi dan restart v1.2 di bawah.
+
 ## v1.2.0 • Pengelolaan toko lewat inventory
 
 **Upgrade saat server mati.** Simpan salinan lengkap folder plugin, termasuk file tersembunyi, dan JAR lama. Pasang satu JAR v1.2.0. Versi ini sudah mencakup v1.1.0. Uji dahulu pada salinan server dengan provider ekonomi terpisah. Untuk rollback sebelum transaksi baru terjadi, pulihkan seluruh folder lama beserta JAR lama. Jangan menjalankan versi lama dengan folder baru karena lokasi stok berbeda. Setelah ada transaksi, rekonsiliasi stok dan saldo dahulu.
@@ -18,7 +67,7 @@ Jika root dan data berisi dua sumber stok, startup berhenti. Simpan keduanya dan
 
 1. Catat NPC, harga, stok, dan saldo akun uji. Bandingkan lagi sesudah startup dan restart kedua. Jalankan /cve doctor.
 2. /cve admin → Buat shop → masukkan ID dengan keyboard inventory. Buka kategori dan ubah nama serta ukuran melalui Pengaturan toko.
-3. Tambah dari inventory → klik kiri material vanilla di inventory bawah atau klik kanan lalu taruh pada area atas. Hanya material yang disalin. Periksa jumlah item pemain tetap sama setelah menutup menu. Item dengan metadata khusus belum didukung.
+3. Tambah dari inventory → klik kiri material vanilla di inventory bawah. Sejak v1.3 metadata ikut disalin. Periksa jumlah item pemain tetap sama setelah menutup menu. 
 4. Pilih slot kosong. Atur mode, harga, stok awal dan batas, lalu simpan. Coba angka khusus dan tombol ±1/10/100. Perubahan harga tetap mengikuti aturan governance. Untuk BUY_SELL isi kedua harga dan pastikan BUY ≥ SELL.
 5. Buka preview. Uji klik biasa, shift, tombol angka dan drag. Pastikan tidak terjadi transaksi. Tutup dengan ESC.
 6. Bind dari daftar NPC atau klik kanan NPC lalu konfirmasi. Aktifkan toko. Uji transaksi dari akun pemain, cek saldo, stok, lalu coba menyimpan perubahan stok lama setelah ada transaksi. Editor harus meminta pemeriksaan ulang.

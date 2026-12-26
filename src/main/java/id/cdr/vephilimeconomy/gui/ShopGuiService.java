@@ -42,7 +42,7 @@ public final class ShopGuiService {
 
     public void open(Player player, Shop shop) {
         ShopInventoryHolder holder = new ShopInventoryHolder(shop.id());
-        Component title = miniMessage.deserialize(shop.displayName());
+        Component title = shop.style().title(shop);
         Inventory inventory = Bukkit.createInventory(holder, shop.size(), title);
         holder.attach(inventory);
 
@@ -50,6 +50,7 @@ public final class ShopGuiService {
             inventory.setItem(listing.slot(), render(player, shop, listing));
         }
 
+        shop.style().decorate(inventory);
         player.openInventory(inventory);
     }
 
@@ -78,11 +79,17 @@ public final class ShopGuiService {
     }
 
     public ItemStack render(Player player, Shop shop, ShopListing listing) {
-        ItemStack stack = new ItemStack(listing.material());
+        ItemStack stack = listing.template();
+        if (stack == null) {
+            ItemStack missing = new ItemStack(org.bukkit.Material.BARRIER);
+            missing.editMeta(meta -> meta.displayName(Component.text("Tidak tersedia • " + listing.id())));
+            return missing;
+        }
         ItemMeta meta = stack.getItemMeta();
-        meta.displayName(miniMessage.deserialize("<white><bold>" + escapeMini(prettyName(listing.material().name())) + "</bold></white>"));
+        if (!meta.hasDisplayName()) meta.displayName(miniMessage.deserialize("<white><bold>" + escapeMini(prettyName(listing.material().name())) + "</bold></white>"));
 
         List<Component> lore = new ArrayList<>();
+        if (meta.hasLore()) lore.addAll(meta.lore());
         int stock = stocks.getStock(shop.id(), listing.id());
         DynamicPricingService.PriceQuote buyQuote = pricing == null
                 ? null

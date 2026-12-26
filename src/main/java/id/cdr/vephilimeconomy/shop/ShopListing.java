@@ -10,9 +10,18 @@ public record ShopListing(
         double buyPrice,
         double sellPrice,
         int initialStock,
-        int maxStock
+        int maxStock,
+        ItemSource source
 ) {
+    public ShopListing(String id, Material material, int slot, ListingMode mode, double buyPrice,
+                       double sellPrice, int initialStock, int maxStock) {
+        this(id, material, slot, mode, buyPrice, sellPrice, initialStock, maxStock, ItemSource.PLAIN);
+    }
+
+    public org.bukkit.inventory.ItemStack template() { return source.resolve(material); }
+
     public ShopListing {
+        java.util.Objects.requireNonNull(source);
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("Listing id cannot be blank");
         }
