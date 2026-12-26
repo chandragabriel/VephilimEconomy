@@ -32,6 +32,15 @@ jobs:
           echo "Pinned verification key $pub"
           test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{}' "$api")" = 400
           test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' https://cadera.site/api/admin/licenses)" = 403
+          # Invalid code must be rejected before creating a ticket (old API returns 403).
+          payload='{"action":"pair","key":"CVE1-0000000000000000000000000000000000000000000000000000000000000000","installation":"00000000-0000-0000-0000-000000000000","version":"1.7.1","nonce":"00000000000000000000000000000000","code":"BAD"}'
+          for attempt in {1..12}; do
+            status=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$payload" "$api")
+            echo "Pairing validation HTTP $status"
+            if [ "$status" = 400 ]; then break; fi
+            sleep 10
+          done
+          test "$status" = 400
           printf '%s' "$pub" > cadera-public.key
           jar --update --file target/CdrVephilimEconomy-1.7.1.jar cadera-public.key
           test "$(unzip -p target/CdrVephilimEconomy-1.7.1.jar cadera-public.key)" = "$pub"
