@@ -158,7 +158,14 @@ public final class CdrVephilimEconomy extends JavaPlugin {
             return;
         }
         CveCommand commandHandler = new CveCommand(this);
-        command.setExecutor(commandHandler);
+        command.setExecutor((sender, cmd, label, args) -> {
+            if (args.length == 1 && (args[0].equalsIgnoreCase("activate") || args[0].equalsIgnoreCase("deactivate"))) {
+                if (sender.hasPermission("cdrvephilimeconomy.admin"))
+                    sender.sendMessage("Economy aktif. Untuk melepas, buka https://cadera.site/connect → Plugin Saya → Lepaskan atau hubungi owner lisensi.");
+                return true;
+            }
+            return commandHandler.onCommand(sender, cmd, label, args);
+        });
         command.setTabCompleter(commandHandler);
         menus = new AdminMenus(this);
         getServer().getScheduler().runTaskTimer(this, () -> {

@@ -1,4 +1,12 @@
-## Aktivasi Cadera 1.7.0
+## Cadera Connect 1.7.1
+
+1. Pasang JAR, biarkan license.yml kosong dan jalankan server. Economy menunggu aktivasi.
+2. Admin atau console menjalankan `/cve activate`. Kode pribadi berubah tiap 15 menit selama menunggu. Jalankan ulang untuk melihat kode saat ini.
+3. Masuk ke https://cadera.site/connect dan daftarkan server di Server Saya. Di Plugin Saya masukkan kode untuk server tersebut. Semua akun dengan slot tersedia bisa aktivasi. Pembatasan unduh premium tetap terpisah.
+4. Tunggu sekitar 5 detik. Ekonomi mulai tanpa restart. Jangan bagikan folder activation karena berisi identitas server.
+5. Untuk pindah, pilih Lepaskan di Plugin Saya. Penghapusan server juga melepas slot. Plugin lama berhenti saat validasi berikutnya. Restart untuk memasangkan ulang. Server terpilih adalah label di akun, alamat jaringan tidak diverifikasi.
+
+## Lisensi manual lama
 
 1. Owner membuat lisensi di https://cadera.site/owner/licenses (0 hari untuk selamanya). Salin key sekali.
 2. Jalankan plugin sekali. Tanpa key hanya plugin ini yang dinonaktifkan.
