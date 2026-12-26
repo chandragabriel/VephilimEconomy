@@ -100,6 +100,10 @@ public final class ShopGuiListener implements Listener {
             return;
         }
 
+        if (listing.template() == null) {
+            player.sendMessage("Item tidak tersedia. Hubungi admin toko.");
+            return;
+        }
         ItemStack clicked = event.getCurrentItem();
         double displayedPrice = gui.displayedPrice(clicked, type);
         if (!Double.isFinite(displayedPrice)) {
@@ -180,7 +184,7 @@ public final class ShopGuiListener implements Listener {
             String key = type == TransactionType.BUY ? "messages.buy-success" : "messages.sell-success";
             message = plugin.getConfig().getString(key, "<green>Transaksi berhasil.</green>")
                     .replace("{amount}", Integer.toString(result.amount()))
-                    .replace("{item}", prettyName(listing.material()))
+                    .replace("{item}", listing.source().equals(id.cdr.vephilimeconomy.shop.ItemSource.PLAIN) ? prettyName(listing.material()) : listing.id())
                     .replace("{total}", escapeMini(economy.format(result.total())));
         } else {
             message = plugin.getConfig().getString(messagePath(result.failure()), "<red>Transaksi tidak dapat dilakukan.</red>");

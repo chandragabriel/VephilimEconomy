@@ -213,8 +213,23 @@ public final class ShopAdminService {
                 yaml -> requireShop(yaml, id).set("manager", value));
     }
 
+    public Result style(String actor, String rawShopId, String key, String value) {
+        String id = normalizeOrNull(rawShopId, "shop");
+        if (id == null || !java.util.Set.of("icon", "decoration", "theme", "pattern").contains(key))
+            return Result.fail("Pengaturan tampilan tidak valid");
+        return mutate(actor, "SHOP_STYLE", "shop=" + id + "; " + key + "=" + value,
+                yaml -> requireShop(yaml, id).set("gui." + key, value));
+    }
+
     public Result addItem(String actor, String rawShopId, String rawListingId, Material material, int slot,
                           ListingMode mode, double buyPrice, double sellPrice, int initialStock, int maxStock) {
+        return addItem(actor, rawShopId, rawListingId, material, slot, mode, buyPrice, sellPrice,
+                initialStock, maxStock, id.cdr.vephilimeconomy.shop.ItemSource.PLAIN);
+    }
+
+    public Result addItem(String actor, String rawShopId, String rawListingId, Material material, int slot,
+                          ListingMode mode, double buyPrice, double sellPrice, int initialStock, int maxStock,
+                          id.cdr.vephilimeconomy.shop.ItemSource source) {
         String shopId = normalizeOrNull(rawShopId, "shop");
         String listingId = normalizeOrNull(rawListingId, "listing");
         if (shopId == null || listingId == null) {
@@ -244,6 +259,8 @@ public final class ShopAdminService {
             }
             ConfigurationSection listing = listings.createSection(listingId);
             listing.set("material", material.name());
+            if (!source.ia().isEmpty()) listing.set("itemsadder", source.ia());
+            if (!source.data().isEmpty()) listing.set("item-data", source.data());
             listing.set("slot", slot);
             listing.set("mode", mode.name());
             listing.set("buy-price", buyPrice);

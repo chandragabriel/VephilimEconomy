@@ -145,7 +145,7 @@ public final class ShopRegistry {
         }
 
         return new Shop(shopId, displayName, npcId, size, enabled,
-                manager == null ? "" : manager.trim(), listings);
+                manager == null ? "" : manager.trim(), listings, ShopStyle.read(section));
     }
 
     private ShopListing parseListing(String listingId, ConfigurationSection section) {
@@ -188,7 +188,8 @@ public final class ShopRegistry {
             throw new IllegalArgumentException("stock bounds tidak valid untuk listing '" + listingId + "'");
         }
 
-        return new ShopListing(listingId, material, slot, mode, buyPrice, sellPrice, initialStock, maxStock);
+        return new ShopListing(listingId, material, slot, mode, buyPrice, sellPrice, initialStock, maxStock,
+                new ItemSource(section.getString("itemsadder", ""), section.getString("item-data", "")));
     }
 
     private void emitModeWarnings(Shop shop, Logger logger) {

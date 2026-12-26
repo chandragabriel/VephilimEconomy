@@ -14,6 +14,8 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.*;
 
 import java.util.*;
+import id.cdr.vephilimeconomy.shop.ItemSource;
+import id.cdr.vephilimeconomy.shop.ShopStyle;
 import java.util.function.Consumer;
 import java.math.BigDecimal;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -22,6 +24,9 @@ import net.citizensnpcs.api.npc.NPC;
 
 public final class AdminMenus implements Listener {
     private final CdrVephilimEconomy plugin;
+    private final Map<UUID,ItemSource> saving = new HashMap<>();
+    public ItemSource selection(Player player) { return saving.remove(player.getUniqueId()); }
+
     private final Map<UUID,String> selecting = new HashMap<>();
     private static final String ADMIN = "cdrvephilimeconomy.admin";
 
@@ -31,7 +36,7 @@ public final class AdminMenus implements Listener {
         final Inventory inventory;
         final Map<Integer,Runnable> buttons = new HashMap<>();
 
-        Consumer<Material> pick;
+        Consumer<ItemStack> pick;
 
         Menu(String name) { this(54, Component.text(name)); }
 
@@ -42,7 +47,12 @@ public final class AdminMenus implements Listener {
         public Inventory getInventory() { return inventory; }
 
         void button(int slot, Material material, String title, Runnable run) {
-            ItemStack item = new ItemStack(material);
+            button(slot, new ItemStack(material), title, run);
+        }
+
+        void button(int slot, ItemStack template, String title, Runnable run) {
+            ItemStack item = template == null ? new ItemStack(Material.BARRIER) : template.clone();
+            item.setAmount(1);
             item.editMeta(meta -> meta.displayName(Component.text(title)));
             inventory.setItem(slot, item);
             buttons.put(slot, run);
@@ -60,21 +70,11 @@ public final class AdminMenus implements Listener {
         if (menu.pick != null && event.getClickedInventory() == event.getView().getBottomInventory()) {
             ItemStack source = event.getCurrentItem();
             if (source == null || source.getType().isAir()) return;
-            if (event.isRightClick() && event.getClick() == ClickType.RIGHT) {
-                // Only vanilla pickup/placement inside the player's own inventory.
-                if (event.getCursor().getType().isAir() && !source.hasItemMeta()) event.setCancelled(false);
-                return;
-            }
-            if (source.hasItemMeta()) {
-                event.getWhoClicked().sendMessage("Gunakan material vanilla tanpa metadata.");
-                return;
-            }
-            Material material = source.getType();
+            ItemStack material = source.clone();
             selected = () -> menu.pick.accept(material);
         }
         if (menu.pick != null && event.getClickedInventory() == top && !event.getCursor().getType().isAir()) {
-            if (event.getCursor().hasItemMeta()) return;
-            Material material = event.getCursor().getType();
+            ItemStack material = event.getCursor().clone();
             selected = () -> menu.pick.accept(material);
         }
         Runnable action = selected;
@@ -90,10 +90,10 @@ public final class AdminMenus implements Listener {
         if (!(event.getView().getTopInventory().getHolder() instanceof Menu m)) return;
         if (event.isCancelled()) return;
         event.setCancelled(true);
-        if (m.pick == null || event.getOldCursor().hasItemMeta()
+        if (m.pick == null
                 || event.getRawSlots().stream().noneMatch(i -> i < m.inventory.getSize())
                 || !(event.getWhoClicked() instanceof Player p)) return;
-        Material material = event.getOldCursor().getType();
+        ItemStack material = event.getOldCursor().clone();
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (p.isOnline() && p.hasPermission(ADMIN) && p.getOpenInventory().getTopInventory().getHolder() == m)
                 m.pick.accept(material);
@@ -134,7 +134,7 @@ public final class AdminMenus implements Listener {
         for (int i = page * 45; i < Math.min(ids.size(), page * 45 + 45); i++) {
             String id = ids.get(i);
             Shop entry = plugin.findRuntimeShop(id).orElseThrow();
-            menu.button(i % 45, entry.enabled() ? Material.CHEST : Material.BARREL,
+            menu.button(i % 45, ShopStyle.visual(entry.style().icon(), entry.enabled() ? Material.CHEST : Material.BARREL),
                     id + " • " + (entry.enabled() ? "Aktif" : "Nonaktif") + " • NPC " + entry.npcId(),
                     () -> shop(p, id, 0));
         }
@@ -164,7 +164,7 @@ public final class AdminMenus implements Listener {
         List<ShopListing> items = List.copyOf(shop.listings().values());
         for (int i = page * 45; i < Math.min(items.size(), page * 45 + 45); i++) {
             ShopListing item = items.get(i);
-            menu.button(i % 45, item.material(), item.id() + " • " + item.mode(), () -> edit(p, id, item));
+            menu.button(i % 45, item.template(), item.id() + " • " + item.mode(), () -> edit(p, id, item));
         }
         if (page > 0) menu.button(45, Material.ARROW, "Sebelumnya", () -> shop(p, id, page - 1));
         if (items.size() > (page + 1) * 45)
@@ -212,6 +212,7 @@ public final class AdminMenus implements Listener {
                 keyboard(p, "Nama", "", "abcdefghijklmnopqrstuvwxyz0123456789_- ", 40,
                         name -> confirm(p, name, "shop name " + id + " " + name), () -> settings(p, s)));
         m.button(21, Material.COMPASS, "Pilih dari daftar NPC", () -> npcs(p, id, 0));
+        m.button(22, Material.PAINTING, "Tampilan toko", () -> style(p, s));
         m.button(23, Material.PAPER, "Detail dan stok", () -> run(p, "shop info " + id));
         m.button(25, Material.BARRIER, "Hapus toko", () -> confirm(p, "Hapus " + id, "shop delete " + id + " CONFIRM"));
         for (int row = 1; row <= 6; row++) {
@@ -251,11 +252,53 @@ public final class AdminMenus implements Listener {
         p.openInventory(m.inventory);
     }
 
+    private void style(Player p, Shop s) {
+        Menu m = new Menu("Tampilan • " + s.id());
+        String cmd = "shop style " + s.id() + " ";
+        int i = 10;
+        for (String theme : List.of("none", "ocean", "amber")) {
+            m.button(i++, theme.equals(s.style().theme()) ? Material.LIME_DYE : Material.PAINTING,
+                    "Tema • " + theme, () -> confirm(p, "Tema " + theme, cmd + "theme " + theme));
+        }
+        i = 14;
+        for (String pattern : List.of("border", "bottom", "empty")) {
+            m.button(i++, pattern.equals(s.style().pattern()) ? Material.LIME_DYE : Material.GLASS,
+                    "Pola • " + pattern, () -> confirm(p, "Pola " + pattern, cmd + "pattern " + pattern));
+        }
+        m.button(28, Material.ITEM_FRAME, "Ikon • " + s.style().icon(), () -> visual(p, s, "icon"));
+        m.button(30, Material.CHEST, "Reset ikon", () -> run(p, cmd + "icon AUTO"));
+        m.button(32, Material.BLUE_STAINED_GLASS_PANE, "Dekorasi • " + s.style().decoration(),
+                () -> visual(p, s, "decoration"));
+        m.button(34, Material.BARRIER, "Hapus dekorasi", () -> run(p, cmd + "decoration NONE"));
+        m.button(40, Material.SPYGLASS, "Preview", () -> preview(p, s));
+        m.button(49, Material.ARROW, "Kembali", () -> settings(p, s));
+        p.openInventory(m.inventory);
+    }
+
+    private void visual(Player p, Shop s, String key) {
+        Menu m = new Menu("Pilih ikon vanilla / ItemsAdder");
+        m.pick = stack -> {
+            try {
+                ItemSource source = ItemSource.capture(stack);
+                if (!source.data().isEmpty() && source.ia().isEmpty()) {
+                    p.sendMessage("Ikon harus material polos atau item ItemsAdder.");
+                    return;
+                }
+                String id = source.ia().isEmpty() ? stack.getType().name() : source.ia();
+                confirm(p, key + " • " + id, "shop style " + s.id() + " " + key + " " + id);
+            } catch (RuntimeException ex) {
+                p.sendMessage("Ikon tidak valid.");
+            }
+        };
+        m.button(49, Material.ARROW, "Kembali", () -> style(p, s));
+        p.openInventory(m.inventory);
+    }
+
     private void preview(Player p, Shop shop) {
-        Menu m = new Menu(shop.size(), net.kyori.adventure.text.minimessage.MiniMessage.miniMessage()
-                .deserialize(shop.displayName()));
+        Menu m = new Menu(shop.size(), shop.style().title(shop));
         for (ShopListing item : shop.listings().values())
             m.inventory.setItem(item.slot(), plugin.preview(p, shop, item));
+        shop.style().decorate(m.inventory);
         p.openInventory(m.inventory);
     }
 
@@ -308,11 +351,19 @@ public final class AdminMenus implements Listener {
 
     private void pick(Player p, Shop shop) {
         Menu m = new Menu("Klik item di inventory bawah");
-        m.button(22, Material.HOPPER, "Klik kiri untuk salin material • klik kanan lalu taruh di atas", () -> {});
-        m.pick = material -> {
+        m.button(22, Material.HOPPER, "Klik untuk menyalin satu item beserta metadata", () -> {});
+        m.pick = stack -> {
+            Material material = stack.getType();
             if (!material.isItem() || material.isAir()) return;
+            ItemSource source;
+            try {
+                source = ItemSource.capture(stack);
+            } catch (RuntimeException ex) {
+                p.sendMessage("Item tidak bisa disalin. Cek metadata dan template ItemsAdder.");
+                return;
+            }
             String listing = EditorValues.listingId(material.name(), shop.listings().keySet());
-            slots(p, shop, slot -> draft(p, new Draft(shop, material, listing, slot)), () -> pick(p, shop));
+            slots(p, shop, slot -> draft(p, new Draft(shop, material, listing, slot, source)), () -> pick(p, shop));
         };
         m.button(49, Material.ARROW, "Kembali", () -> shop(p, shop.id(), 0));
         p.openInventory(m.inventory);
@@ -323,7 +374,7 @@ public final class AdminMenus implements Listener {
         for (int i = 0; i < shop.size(); i++) {
             int slot = i;
             ShopListing existing = shop.listingBySlot(i);
-            if (existing != null) m.button(i, existing.material(), existing.id() + " • Terisi", back);
+            if (existing != null) m.button(i, existing.template(), existing.id() + " • Terisi", back);
             else m.button(i, Material.LIGHT_BLUE_STAINED_GLASS_PANE, "Slot " + i, () -> accept.accept(slot));
         }
         p.openInventory(m.inventory);
@@ -338,7 +389,9 @@ public final class AdminMenus implements Listener {
         BigDecimal buy = BigDecimal.ONE, sell = BigDecimal.ZERO;
         int initial = 0, max = 64;
 
-        Draft(Shop shop, Material type, String id, int slot) {
+        final ItemSource source;
+        Draft(Shop shop, Material type, String id, int slot, ItemSource source) {
+            this.source = source;
             this.shop = shop;
             this.type = type;
             this.id = id;
@@ -349,7 +402,7 @@ public final class AdminMenus implements Listener {
     private void draft(Player p, Draft d) {
         Menu m = new Menu("Item baru • slot " + d.slot);
         Runnable back = () -> draft(p, d);
-        m.button(13, d.type, d.id + " • Ubah ID", () ->
+        m.button(13, d.source.resolve(d.type), d.id + " • Ubah ID", () ->
                 keyboard(p, "ID", "", "abcdefghijklmnopqrstuvwxyz0123456789_-", 48,
                         id -> { d.id = id; back.run(); }, back));
         m.button(19, Material.LEVER, "Mode • " + d.mode, () -> {
@@ -375,9 +428,14 @@ public final class AdminMenus implements Listener {
                 p.sendMessage("Harga aktif wajib positif. Pada BUY_SELL harga BUY harus ≥ SELL.");
                 return;
             }
-            run(p, "shop additem " + d.shop.id() + " " + d.id + " " + d.type.name() + " " + d.slot
+            saving.put(p.getUniqueId(), d.source);
+            try {
+                run(p, "shop additem " + d.shop.id() + " " + d.id + " " + d.type.name() + " " + d.slot
                     + " " + d.mode + " " + d.buy.toPlainString() + " " + d.sell.toPlainString()
-                    + " " + d.initial + " " + d.max);
+                    + " " + d.initial + " " + d.max + " from-menu");
+            } finally {
+                saving.remove(p.getUniqueId());
+            }
         });
         m.button(49, Material.ARROW, "Batal", () -> shop(p, d.shop.id(), 0));
         p.openInventory(m.inventory);
@@ -389,7 +447,7 @@ public final class AdminMenus implements Listener {
         Runnable back = () -> edit(p, shop, item);
         int stock = plugin.currentStock(shop, item.id());
         BigDecimal buy = BigDecimal.valueOf(item.buyPrice()), sell = BigDecimal.valueOf(item.sellPrice());
-        m.button(13, item.material(), item.id() + " • " + item.mode(), () -> {});
+        m.button(13, item.template(), item.id() + " • " + item.mode(), () -> {});
         for (boolean buying : new boolean[]{true, false}) {
             String side = buying ? "buy" : "sell";
             BigDecimal price = buying ? buy : sell;
