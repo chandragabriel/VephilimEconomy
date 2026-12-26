@@ -102,6 +102,16 @@ public final class CategoryStore {
                 Files.copy(file, dir.resolve(name));
             }
         }
+        Path npcs = root.resolve("npcs");
+        if (Files.isDirectory(npcs, LinkOption.NOFOLLOW_LINKS)) {
+            Path dest = Files.createDirectory(dir.resolve("npcs"));
+            try (var paths = Files.list(npcs)) {
+                for (Path file : paths.filter(p -> p.toString().endsWith(".yml")).toList()) {
+                    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) throw new IOException("File NPC tidak valid");
+                    Files.copy(file, dest.resolve(file.getFileName()));
+                }
+            }
+        }
         if (Files.exists(folder)) {
             Files.createDirectory(dir.resolve("shops"));
             for (Path file : categories()) {

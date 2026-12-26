@@ -375,6 +375,7 @@ public final class CdrVephilimEconomy extends JavaPlugin {
         return shopRegistry.findById(rawShopId.trim().toLowerCase(Locale.ROOT));
     }
 
+    public java.util.Map<Integer,id.cdr.vephilimeconomy.shop.NpcRoute> npcRoutes() { return shopRegistry.routes(); }
     public int collectorId() { return shopRegistry.collector(); }
 
     public List<String> runtimeShopIds() {

@@ -30,7 +30,7 @@ public final class ShopGuiService {
     private final String buyTitle, sellTitle;
     private CollectorMenu collector;
     void collector(CollectorMenu menu) { this.collector = menu; }
-    public void collect(Player player) { collector.categories(player, 0); }
+    public void visit(Player player, int npcId) { collector.visit(player, npcId); }
 
     int capacity(Shop s, ShopListing item) {
         return item.supply().unlimited() ? Integer.MAX_VALUE : item.maxStock() - stocks.getStock(s.id(), item.id());
@@ -62,16 +62,27 @@ public final class ShopGuiService {
         return file.isFile() ? org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file).getString("title-prefix", "") : "";
     }
 
-    public void open(Player player, Shop shop) { open(player, shop, false); }
-
-    void open(Player player, Shop shop, boolean selling) {
+    void open(Player player, Shop shop, boolean selling, int npcId, Runnable back) {
         ShopInventoryHolder holder = new ShopInventoryHolder(shop.id(), selling);
+        holder.npcId = npcId;
+        holder.back = back;
         Component title = shop.style().title(shop);
         if (shop.style().theme().equals("none")) title = Component.text(selling ? sellTitle : buyTitle).append(title);
         Inventory inventory = Bukkit.createInventory(holder, shop.size(), title);
         holder.attach(inventory);
 
         populate(player, shop, inventory);
+        if (back != null) {
+            int slot = inventory.getSize() - 1;
+            while (slot >= 0 && shop.listingBySlot(slot) != null
+                    && allowed(selling, shop.listingBySlot(slot).mode())) slot--;
+            if (slot >= 0) {
+                ItemStack arrow = new ItemStack(org.bukkit.Material.ARROW);
+                arrow.editMeta(meta -> meta.displayName(Component.text("Kembali ke kategori")));
+                inventory.setItem(slot, arrow);
+                holder.actions.put(slot, back);
+            } else player.sendMessage("Tekan Q di atas slot toko untuk kembali ke kategori.");
+        }
         player.openInventory(inventory);
     }
 

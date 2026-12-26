@@ -22,6 +22,8 @@ public final class ShopRegistry {
 
     private final Map<String, Shop> shopsById = new LinkedHashMap<>();
     private final Map<Integer, Shop> shopsByNpcId = new LinkedHashMap<>();
+    private Map<Integer,NpcRoute> routes = Map.of();
+    public Map<Integer,NpcRoute> routes() { return routes; }
     private int collector = -1;
     public int collector() { return collector; }
     private int rejectedDefinitions;
@@ -72,19 +74,12 @@ public final class ShopRegistry {
 
                 if (shop.enabled() && shop.buys() && shop.npcId() >= 0) {
                     if (shop.npcId() == collector) throw new IllegalArgumentException("NPC ini sudah menjadi Pengepul");
-                    Shop duplicate = shopsByNpcId.get(shop.npcId());
-                    if (duplicate != null) {
-                        throw new IllegalArgumentException("NPC ID " + shop.npcId()
-                                + " sudah dipakai oleh shop '" + duplicate.id() + "'");
-                    }
                 }
 
                 shopsById.put(shop.id(), shop);
                 if (shop.enabled() && shop.buys() && shop.npcId() >= 0) {
                     shopsByNpcId.put(shop.npcId(), shop);
-                } else if (shop.enabled() && shop.buys()) {
-                    logger.warning("Shop '" + shop.id() + "' enabled tetapi npc-id belum valid. Shop tidak dibind ke NPC.");
-                }
+                                }
 
                 emitModeWarnings(shop, logger);
             } catch (RuntimeException exception) {
@@ -93,6 +88,7 @@ public final class ShopRegistry {
             }
         }
 
+        routes = NpcRoute.load(file.toPath().toAbsolutePath().getParent().resolve("npcs"), all(), collector);
         logger.info("Loaded " + shopCount() + " shop definition(s), "
                 + activeBindingCount() + " active NPC binding(s), "
                 + rejectedDefinitions + " rejected definition(s), "
@@ -240,7 +236,7 @@ public final class ShopRegistry {
     }
 
     public int activeBindingCount() {
-        return shopsByNpcId.size() + (collector >= 0 ? 1 : 0);
+        return routes.size();
     }
 
     public int listingCount() {

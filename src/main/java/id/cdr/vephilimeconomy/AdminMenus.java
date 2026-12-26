@@ -1,5 +1,6 @@
 package id.cdr.vephilimeconomy;
 
+import id.cdr.vephilimeconomy.shop.NpcRoute;
 import id.cdr.vephilimeconomy.shop.Shop;
 import id.cdr.vephilimeconomy.shop.ShopListing;
 import net.citizensnpcs.api.event.NPCRightClickEvent;
@@ -133,6 +134,7 @@ public final class AdminMenus implements Listener {
         home.button(19, Material.EMERALD, "Buy Shop Manager", () -> shops(p, 0, 1));
         home.button(22, Material.CHEST, "Semua kategori • buat dan kelola", () -> shops(p, 0, 0));
         home.button(25, Material.HOPPER, "Sell Shop Manager", () -> shops(p, 0, 2));
+        home.button(40, Material.MAP, "Multi NPC • klik lalu pilih Citizens", () -> choose(p, "@multi"));
         home.button(38, Material.COMPASS, "Bind NPC Pengepul • " + plugin.collectorId(), () -> choose(p, "@collector"));
         home.button(42, Material.SHEARS, "Lepas Pengepul", () -> confirm(p, "Lepas Pengepul", "collector -1"));
         p.openInventory(home.inventory);
@@ -255,25 +257,19 @@ public final class AdminMenus implements Listener {
         CitizensAPI.getNPCRegistry().forEach(entries::add);
         entries.sort(Comparator.comparingInt(NPC::getId));
         Map<Integer,List<String>> linked = new HashMap<>();
-        for (String id : plugin.runtimeShopIds()) {
-            Shop bound = plugin.findRuntimeShop(id).orElseThrow();
-            if (!bound.buys()) continue;
-            int npc = bound.npcId();
-            linked.computeIfAbsent(npc, k -> new ArrayList<>()).add(id);
-        }
+        plugin.npcRoutes().forEach((npc, route) -> linked.put(npc, List.copyOf(route.entries().keySet())));
         Menu m = new Menu(target == null ? "Daftar NPC • " + (page + 1) : "Bind • " + target);
         for (int i = page * 45; i < Math.min(entries.size(), page * 45 + 45); i++) {
             NPC npc = entries.get(i);
             List<String> ids = linked.getOrDefault(npc.getId(), List.of());
-            if (npc.getId() == plugin.collectorId()) {
-                m.button(i % 45, Material.HOPPER, "#" + npc.getId() + " • Pengepul", () -> open(p));
+            if (plugin.npcRoutes().containsKey(npc.getId()) && plugin.npcRoutes().get(npc.getId()).selling()) {
+                m.button(i % 45, Material.HOPPER, "#" + npc.getId() + " • Pengepul", () -> routes(p, new Layout(npc.getId()), 0));
                 continue;
             }
             String title = "#" + npc.getId() + " " + npc.getName() + " • " + (ids.isEmpty() ? "Bebas" : String.join(", ", ids));
             m.button(i % 45, ids.isEmpty() ? Material.PLAYER_HEAD : Material.EMERALD, title, () -> {
                 if (target != null) confirm(p, target + " → " + title, "shop bind " + target + " " + npc.getId());
-                else if (!ids.isEmpty()) shop(p, ids.get(0), 0);
-                else p.sendMessage("Buka kategori → Pengaturan toko → Pilih dari daftar NPC.");
+                else routes(p, new Layout(npc.getId()), 0);
             });
         }
         if (page > 0) m.button(45, Material.ARROW, "Sebelumnya", () -> npcs(p, target, page - 1));
@@ -629,6 +625,111 @@ public final class AdminMenus implements Listener {
         p.openInventory(m.inventory);
     }
 
+    private final class Layout {
+        final int npc;
+        final NpcRoute before;
+        boolean sell;
+        int size = 27;
+        String title;
+        final Map<String,NpcRoute.Entry> entries = new LinkedHashMap<>();
+        Layout(int npc) {
+            this.npc = npc;
+            before = plugin.npcRoutes().get(npc);
+            title = "Pedagang #" + npc;
+            if (before == null) return;
+            sell = before.selling();
+            size = before.size();
+            title = before.title().isBlank() ? "Pengepul" : before.title();
+            before.entries().forEach((id, entry) -> entries.put(id, entry.slot() < 0
+                    ? new NpcRoute.Entry(entries.size(), entry.icon()) : entry));
+        }
+    }
+
+    private void routes(Player p, Layout d, int page) {
+        Menu m = new Menu("NPC #" + d.npc + " • " + (d.sell ? "SELL" : "BUY") + " • " + d.entries.size());
+        List<String> ids = plugin.runtimeShopIds().stream().filter(id -> {
+            var shop = plugin.findRuntimeShop(id).orElseThrow();
+            return d.entries.containsKey(id) || (d.sell ? shop.sells() : shop.buys());
+        }).toList();
+        for (int i = page * 45; i < Math.min(ids.size(), page * 45 + 45); i++) {
+            String id = ids.get(i);
+            var entry = d.entries.get(id);
+            m.button(i % 45, entry == null ? Material.PAPER : Material.LIME_DYE,
+                    id + (entry == null ? " • Tambah" : " • Slot " + entry.slot() + " • Edit"),
+                    () -> routeItem(p, d, id, page));
+        }
+        if (page > 0) m.button(45, Material.ARROW, "Sebelumnya", () -> routes(p, d, page - 1));
+        if (ids.size() > page * 45 + 45) m.button(53, Material.ARROW, "Berikutnya", () -> routes(p, d, page + 1));
+        m.button(46, Material.LEVER, "Ganti BUY/SELL saat daftar kosong", () -> {
+            if (!d.entries.isEmpty()) { p.sendMessage("Kosongkan pilihan terlebih dahulu."); return; }
+            d.sell = !d.sell;
+            routes(p, d, 0);
+        });
+        m.button(47, Material.CHEST, "Ukuran • " + d.size, () -> {
+            d.size = d.size == 54 ? 9 : d.size + 9;
+            routes(p, d, page);
+        });
+        m.button(48, Material.NAME_TAG, "Nama • " + d.title, () ->
+            keyboard(p, "Nama NPC", "", "abcdefghijklmnopqrstuvwxyz0123456789_- ", 40,
+                    title -> { d.title = title; routes(p, d, page); }, () -> routes(p, d, page)));
+        m.button(49, Material.OAK_DOOR, "Batal", () -> open(p));
+        m.button(50, Material.EMERALD, "Simpan daftar khusus NPC #" + d.npc, () -> {
+            if (d.entries.isEmpty() || d.entries.values().stream().anyMatch(e -> e.slot() >= d.size)
+                    || d.entries.size() > d.size - (d.sell ? 2 : 0)) {
+                p.sendMessage("Periksa kategori dan slot. SELL perlu 2 slot kosong.");
+                return;
+            }
+            apply(p, "Simpan " + d.entries.size() + " kategori", () -> plugin.shopAdminService()
+                    .saveNpc(p.getName(), d.npc, d.sell, d.title, d.size, d.entries, false));
+        });
+        if (d.before != null && d.before.file() != null)
+            m.button(51, Material.BARRIER, "Hapus file khusus • kembali ke binding lama", () ->
+                apply(p, "Reset #" + d.npc, () -> plugin.shopAdminService()
+                        .saveNpc(p.getName(), d.npc, d.sell, d.title, d.size, d.entries, true)));
+        m.button(52, Material.BOOK, "Hijau = terpilih • klik untuk mengatur", () -> {});
+        p.openInventory(m.inventory);
+    }
+
+    private void routeItem(Player p, Layout d, String id, int page) {
+        Menu m = new Menu("Kategori • " + id);
+        var current = d.entries.get(id);
+        m.button(20, Material.HOPPER, "Pilih slot", () -> {
+            Menu slots = new Menu(d.size, Component.text("Pilih posisi " + id));
+            for (int i = 0; i < d.size; i++) {
+                int slot = i;
+                String used = d.entries.entrySet().stream().filter(e -> e.getValue().slot() == slot)
+                        .map(Map.Entry::getKey).findFirst().orElse(null);
+                if (used != null && !used.equals(id)) slots.button(i, Material.GRAY_DYE, used, () -> {});
+                else slots.button(i, Material.LIGHT_BLUE_STAINED_GLASS_PANE, "Slot " + i, () -> {
+                    d.entries.put(id, new NpcRoute.Entry(slot, current == null ? "AUTO" : current.icon()));
+                    routes(p, d, page);
+                });
+            }
+            p.openInventory(slots.inventory);
+        });
+        if (current != null) {
+            m.button(22, Material.ITEM_FRAME, "Ubah ikon • " + current.icon(), () -> {
+                Menu icons = new Menu("Klik item ikon di inventory");
+                icons.pick = stack -> {
+                    try {
+                        var source = ItemSource.capture(stack);
+                        String icon = source.ia().isEmpty() ? stack.getType().name() : source.ia();
+                        d.entries.put(id, new NpcRoute.Entry(current.slot(), icon));
+                        routes(p, d, page);
+                    } catch (RuntimeException ex) { p.sendMessage("Ikon tidak tersedia."); }
+                };
+                icons.button(49, Material.ARROW, "Kembali", () -> routeItem(p, d, id, page));
+                p.openInventory(icons.inventory);
+            });
+            m.button(24, Material.RED_DYE, "Lepas dari daftar", () -> {
+                d.entries.remove(id);
+                routes(p, d, 0);
+            });
+        }
+        m.button(49, Material.ARROW, "Kembali", () -> routes(p, d, page));
+        p.openInventory(m.inventory);
+    }
+
     public boolean select(NPCRightClickEvent event) {
         Player p = event.getClicker();
         String id = selecting.remove(p.getUniqueId());
@@ -636,7 +737,8 @@ public final class AdminMenus implements Listener {
         event.setCancelled(true);
         if (p.hasPermission(ADMIN)) {
             int npc = event.getNPC().getId();
-            if (id.equals("@collector")) confirm(p, "Pengepul → NPC #" + npc, "collector " + npc);
+            if (id.equals("@multi")) routes(p, new Layout(npc), 0);
+            else if (id.equals("@collector")) confirm(p, "Pengepul → NPC #" + npc, "collector " + npc);
             else confirm(p, id + " → NPC #" + npc + " " + event.getNPC().getName(), "shop bind " + id + " " + npc);
         }
         return true;
