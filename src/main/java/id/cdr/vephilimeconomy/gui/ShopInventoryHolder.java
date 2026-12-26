@@ -8,6 +8,8 @@ public final class ShopInventoryHolder implements InventoryHolder {
     private final String shopId;
     private Inventory inventory;
     final boolean selling;
+    int npcId = -1;
+    Runnable back;
     final java.util.Map<Integer, Runnable> actions = new java.util.HashMap<>();
     java.util.function.IntConsumer select;
     boolean busy;

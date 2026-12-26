@@ -72,6 +72,8 @@ public final class CdrVephilimEconomy extends JavaPlugin {
             return;
         }
         ensureResource("gui/admin.yml");
+        ensureResource("npcs/pedagang.yml.example");
+        ensureResource("npcs/pengepul.yml.example");
         ensureResource("gui/buy.yml");
         ensureResource("gui/sell.yml");
         ensureResource("gui/sell-categories.yml");
@@ -375,6 +377,7 @@ public final class CdrVephilimEconomy extends JavaPlugin {
         return shopRegistry.findById(rawShopId.trim().toLowerCase(Locale.ROOT));
     }
 
+    public java.util.Map<Integer,id.cdr.vephilimeconomy.shop.NpcRoute> npcRoutes() { return shopRegistry.routes(); }
     public int collectorId() { return shopRegistry.collector(); }
 
     public List<String> runtimeShopIds() {

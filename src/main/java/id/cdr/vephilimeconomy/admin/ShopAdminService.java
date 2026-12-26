@@ -179,8 +179,70 @@ public final class ShopAdminService {
                 yaml -> requireShop(yaml, id).set("size", size));
     }
 
+    public synchronized Result saveNpc(String actor, int npc, boolean selling, String title, int size,
+            java.util.Map<String, id.cdr.vephilimeconomy.shop.NpcRoute.Entry> entries, boolean reset) {
+        if (npc < 0 || plugin.hasActiveTrades() || mutationJournal.isBlocked() || plugin.isEconomySafetyStopped())
+            return Result.fail("Periksa NPC, transaksi dan safety dahulu.");
+        var current = plugin.npcRoutes().get(npc);
+        var folder = plugin.getDataFolder().toPath().resolve("npcs");
+        boolean custom = current != null && current.file() != null;
+        var file = custom ? current.file() : folder.resolve("npc-" + npc + ".yml");
+        String detail = "npc=" + npc + " reset=" + reset + " categories=" + entries.keySet();
+        try {
+            plugin.categories().requireSynced();
+            if ((custom && !Files.readString(file).equals(current.original())) || (!custom && Files.exists(file)))
+                return Result.fail("File NPC berubah. Jalankan /cve reload.");
+            if (reset && !custom) return Result.fail("NPC belum memiliki file khusus.");
+            if (!reset && entries.isEmpty()) return Result.fail("Pilih minimal satu kategori.");
+            var yaml = custom ? loadStrict(file.toFile()) : new YamlConfiguration();
+            yaml.set("npc-id", npc);
+            yaml.set("type", selling ? "SELL" : "BUY");
+            yaml.set("size", size);
+            yaml.set("display-name", title);
+            yaml.set("categories", null);
+            for (var e : entries.entrySet()) {
+                String path = "categories." + e.getKey();
+                yaml.set(path + ".slot", e.getValue().slot());
+                yaml.set(path + ".icon", e.getValue().icon());
+            }
+            audit.record(actor, "NPC_LAYOUT_REQUEST", detail);
+            plugin.categories().backup();
+            if (reset) Files.delete(file);
+            else writeNpc(file, yaml.saveToString());
+            try {
+                var result = plugin.reloadRuntime();
+                if (!result.success()) throw new IOException(result.message());
+            } catch (IOException | RuntimeException ex) {
+                if (custom) writeNpc(file, current.original());
+                else Files.deleteIfExists(file);
+                throw ex;
+            }
+            try {
+                audit.record(actor, "NPC_LAYOUT_SUCCESS", detail);
+            } catch (IOException ex) {
+                return Result.ok("NPC disimpan. Audit akhir gagal: " + ex.getMessage());
+            }
+            return Result.ok("NPC #" + npc + " diperbarui.");
+        } catch (IOException | RuntimeException ex) {
+            tryRecordFailure(actor, "NPC_LAYOUT_FAILED", detail);
+            return Result.fail("Periksa konfigurasi NPC: " + ex.getMessage());
+        }
+    }
+
+    private static void writeNpc(java.nio.file.Path file, String content) throws IOException {
+        var temp = Files.createTempFile(file.getParent(), ".npc-", ".tmp");
+        try {
+            Files.writeString(temp, content);
+            moveReplace(temp.toFile(), file.toFile());
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
     public Result collector(String actor, int npcId) {
         if (npcId < -1) return Result.fail("ID NPC tidak valid");
+        var route = plugin.npcRoutes().get(npcId);
+        if (route != null && route.file() != null) return Result.fail("Gunakan Multi NPC untuk file NPC khusus.");
         return mutate(actor, "COLLECTOR_BIND", "npcId=" + npcId, yaml -> yaml.set("collector-npc-id", npcId));
     }
 
@@ -192,6 +254,8 @@ public final class ShopAdminService {
         if (id == null) {
             return Result.fail("Shop ID tidak valid.");
         }
+        var route = plugin.npcRoutes().get(npcId);
+        if (route != null && route.file() != null) return Result.fail("Gunakan Multi NPC untuk file NPC khusus.");
         return mutate(actor, "SHOP_BIND", "shop=" + id + "; npcId=" + npcId,
                 yaml -> requireShop(yaml, id).set("npc-id", npcId));
     }

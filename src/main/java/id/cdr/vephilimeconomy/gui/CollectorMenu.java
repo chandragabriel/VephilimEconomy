@@ -23,9 +23,11 @@ final class CollectorMenu {
     private final EconomyBridge economy;
     private final BiPredicate<Player,Integer> near;
     private final YamlConfiguration labels;
+    private final NpcRoute route;
 
     CollectorMenu(JavaPlugin plugin, ShopRegistry registry, ShopGuiService gui,
                   TransactionService trades, EconomyBridge economy, BiPredicate<Player,Integer> near) {
+        route = null;
         this.plugin = plugin;
         this.registry = registry;
         this.gui = gui;
@@ -35,8 +37,38 @@ final class CollectorMenu {
         labels = YamlConfiguration.loadConfiguration(new java.io.File(plugin.getDataFolder(), "gui/sell-categories.yml"));
     }
 
+    private CollectorMenu(CollectorMenu source, NpcRoute route) {
+        this.plugin = source.plugin;
+        this.registry = source.registry;
+        this.gui = source.gui;
+        this.trades = source.trades;
+        this.economy = source.economy;
+        this.near = source.near;
+        this.labels = source.labels;
+        this.route = route;
+    }
+
+    void visit(Player p, int id) {
+        var binding = registry.routes().get(id);
+        if (binding == null || !near.test(p, id)) return;
+        var session = new CollectorMenu(this, binding);
+        var list = session.available();
+        if (list.size() == 1) session.products(p, list.get(0), 0);
+        else session.categories(p, 0);
+    }
+
+    private void products(Player p, Shop shop, int page) {
+        if (!route.accepts(shop) || !shop.hours().open(Instant.now())) {
+            categories(p, 0);
+            return;
+        }
+        Runnable back = route.selling() || route.entries().size() > 1 ? () -> categories(p, page) : null;
+        gui.open(p, shop, route.selling(), route.id(), back);
+    }
+
     private ShopInventoryHolder menu(String title) {
         var holder = new ShopInventoryHolder("", true);
+        holder.npcId = route.id();
         holder.attach(Bukkit.createInventory(holder, 54, Component.text(title)));
         return holder;
     }
@@ -50,31 +82,48 @@ final class CollectorMenu {
 
     private List<Shop> available() {
         Instant now = Instant.now();
-        return registry.all().stream().filter(s -> s.enabled() && s.sells() && s.hours().open(now))
-                .sorted(Comparator.comparing(Shop::id)).toList();
+        return route.entries().keySet().stream().map(id -> registry.findById(id).orElseThrow())
+                .filter(route::accepts).filter(s -> s.hours().open(now)).toList();
     }
 
     void categories(Player p, int page) {
         var shops = available();
-        var h = menu(labels.getString("title", "Pengepul") + " • " + (page + 1));
-        for (int i = page * 45; i < Math.min(shops.size(), page * 45 + 45); i++) {
+        boolean fixed = route.file() != null;
+        int size = route.size();
+        int perPage = fixed ? size : 45;
+        if (page * perPage >= shops.size()) page = 0;
+        final int current = page;
+        String title = route.title().isBlank() ? labels.getString("title", "Pengepul") : route.title();
+        var h = new ShopInventoryHolder("", route.selling());
+        h.npcId = route.id();
+        var heading = net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(title);
+        if (shops.size() > perPage) heading = heading.append(Component.text(" • " + (page + 1)));
+        h.attach(Bukkit.createInventory(h, size, heading));
+        for (int i = page * perPage; i < Math.min(shops.size(), page * perPage + perPage); i++) {
             Shop shop = shops.get(i);
-            ItemStack icon = ShopStyle.visual(shop.style().icon(), Material.CHEST);
-            button(h, i % 45, icon, shop.id(), () -> {
-                if (shop.hours().open(Instant.now())) gui.open(p, shop, true);
-                else categories(p, 0);
-            });
-            var display = h.getInventory().getItem(i % 45);
+            var entry = route.entries().get(shop.id());
+            int slot = fixed ? entry.slot() : i % perPage;
+            String icon = entry.icon().equals("AUTO") ? shop.style().icon() : entry.icon();
+            ItemStack display = ShopStyle.visual(icon, Material.CHEST);
             display.editMeta(meta -> meta.displayName(net.kyori.adventure.text.minimessage.MiniMessage
                     .miniMessage().deserialize(shop.displayName())));
+            h.getInventory().setItem(slot, display);
+            h.actions.put(slot, () -> products(p, shop, current));
         }
-        if (shops.isEmpty()) button(h, 22, new ItemStack(Material.BARRIER), "Belum ada kategori buka", () -> {});
-        if (page > 0) button(h, 45, new ItemStack(Material.ARROW), "Sebelumnya", () -> categories(p, page - 1));
-        if (shops.size() > page * 45 + 45) button(h, 53, new ItemStack(Material.ARROW), "Berikutnya", () -> categories(p, page + 1));
-        button(h, 48, new ItemStack(Material.HOPPER), labels.getString("selection", "Pilih barang"),
-                () -> selection(p, new HashMap<>()));
-        button(h, 50, new ItemStack(Material.EMERALD), labels.getString("sell-all", "Jual semua"),
-                () -> preview(p, null, 0, null));
+        if (shops.isEmpty()) button(h, size / 2, new ItemStack(Material.BARRIER), "Belum ada kategori buka", () -> {});
+        if (page > 0) button(h, 45, new ItemStack(Material.ARROW), "Sebelumnya", () -> categories(p, current - 1));
+        if (shops.size() > page * perPage + perPage)
+            button(h, 53, new ItemStack(Material.ARROW), "Berikutnya", () -> categories(p, current + 1));
+        if (route.selling()) {
+            int slot = fixed ? size - 1 : 50;
+            while (h.actions.containsKey(slot)) slot--;
+            button(h, slot, new ItemStack(Material.EMERALD), labels.getString("sell-all", "Jual semua"),
+                    () -> preview(p, null, 0, null));
+            slot = fixed ? slot - 1 : 48;
+            while (h.actions.containsKey(slot)) slot--;
+            button(h, slot, new ItemStack(Material.HOPPER), labels.getString("selection", "Pilih barang"),
+                    () -> selection(p, new HashMap<>()));
+        }
         p.openInventory(h.getInventory());
     }
 
@@ -171,7 +220,7 @@ final class CollectorMenu {
         Line line = queue.removeFirst();
         Offer o = line.offer;
         int count = Math.min(line.amount, trades.batchSize());
-        if (near.test(p, registry.collector()) && o.shop.hours().open(Instant.now())
+        if (route.selling() && route.accepts(o.shop) && near.test(p, route.id()) && o.shop.hours().open(Instant.now())
                 && o.template.isSimilar(o.item.template())
                 && gui.checkMarketChurn(p, o.shop, o.item, TransactionType.SELL).allowed()) {
             var result = trades.execute(p, o.shop, o.item, TransactionType.SELL, count, o.price, line.slots);

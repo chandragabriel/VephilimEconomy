@@ -21,7 +21,8 @@ public final class ShopRegistry {
     private static final Pattern SAFE_ID = Pattern.compile("[a-z0-9_-]{1,48}");
 
     private final Map<String, Shop> shopsById = new LinkedHashMap<>();
-    private final Map<Integer, Shop> shopsByNpcId = new LinkedHashMap<>();
+    private Map<Integer,NpcRoute> routes = Map.of();
+    public Map<Integer,NpcRoute> routes() { return routes; }
     private int collector = -1;
     public int collector() { return collector; }
     private int rejectedDefinitions;
@@ -29,7 +30,7 @@ public final class ShopRegistry {
 
     public void load(File file, Logger logger) throws IOException {
         shopsById.clear();
-        shopsByNpcId.clear();
+        routes = Map.of();
         rejectedDefinitions = 0;
         configurationWarnings = 0;
 
@@ -72,19 +73,10 @@ public final class ShopRegistry {
 
                 if (shop.enabled() && shop.buys() && shop.npcId() >= 0) {
                     if (shop.npcId() == collector) throw new IllegalArgumentException("NPC ini sudah menjadi Pengepul");
-                    Shop duplicate = shopsByNpcId.get(shop.npcId());
-                    if (duplicate != null) {
-                        throw new IllegalArgumentException("NPC ID " + shop.npcId()
-                                + " sudah dipakai oleh shop '" + duplicate.id() + "'");
-                    }
                 }
 
                 shopsById.put(shop.id(), shop);
-                if (shop.enabled() && shop.buys() && shop.npcId() >= 0) {
-                    shopsByNpcId.put(shop.npcId(), shop);
-                } else if (shop.enabled() && shop.buys()) {
-                    logger.warning("Shop '" + shop.id() + "' enabled tetapi npc-id belum valid. Shop tidak dibind ke NPC.");
-                }
+
 
                 emitModeWarnings(shop, logger);
             } catch (RuntimeException exception) {
@@ -93,6 +85,7 @@ public final class ShopRegistry {
             }
         }
 
+        routes = NpcRoute.load(file.toPath().toAbsolutePath().getParent().resolve("npcs"), all(), collector);
         logger.info("Loaded " + shopCount() + " shop definition(s), "
                 + activeBindingCount() + " active NPC binding(s), "
                 + rejectedDefinitions + " rejected definition(s), "
@@ -220,7 +213,9 @@ public final class ShopRegistry {
     }
 
     public Optional<Shop> findByNpcId(int npcId) {
-        return Optional.ofNullable(shopsByNpcId.get(npcId));
+        NpcRoute route = routes.get(npcId);
+        if (route == null || route.selling()) return Optional.empty();
+        return route.entries().keySet().stream().map(shopsById::get).filter(route::accepts).findFirst();
     }
 
     public Optional<Shop> findById(String shopId) {
@@ -240,7 +235,7 @@ public final class ShopRegistry {
     }
 
     public int activeBindingCount() {
-        return shopsByNpcId.size() + (collector >= 0 ? 1 : 0);
+        return routes.size();
     }
 
     public int listingCount() {

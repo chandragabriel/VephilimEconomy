@@ -61,8 +61,10 @@ public final class ShopGuiListener implements Listener {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
-        if (holder.selling && holder.shopId().isEmpty()) {
-            if (holder.busy || !near(player, registry.collector())) return;
+        var route = registry.routes().get(holder.npcId);
+        if (route == null || route.selling() != holder.selling) return;
+        if (holder.shopId().isEmpty()) {
+            if (holder.busy || !near(player, holder.npcId)) return;
             Runnable action = holder.actions.get(event.getRawSlot());
             if (holder.select != null && event.getClickedInventory() == event.getView().getBottomInventory()
                     && event.getSlot() >= 0 && event.getSlot() < 36) {
@@ -72,7 +74,7 @@ public final class ShopGuiListener implements Listener {
             Runnable chosen = action;
             if (chosen != null) plugin.getServer().getScheduler().runTask(plugin, () -> {
                 if (!holder.busy && player.isOnline() && player.getOpenInventory().getTopInventory().getHolder() == holder
-                        && near(player, registry.collector())) chosen.run();
+                        && near(player, holder.npcId)) chosen.run();
             });
             return;
         }
@@ -81,17 +83,24 @@ public final class ShopGuiListener implements Listener {
         }
 
         Shop shop = registry.findById(holder.shopId()).orElse(null);
-        if (shop == null || !shop.enabled()) {
+        if (shop == null || !route.accepts(shop)) {
             player.closeInventory();
             return;
         }
 
-        if (!near(player, holder.selling ? registry.collector() : shop.npcId())) {
+        if (!near(player, holder.npcId)) {
             player.closeInventory();
             sendConfigured(player, "messages.too-far", "<red>Kamu terlalu jauh dari pedagang.</red>");
             return;
         }
 
+        if (holder.back != null && (holder.actions.containsKey(event.getRawSlot()) || event.getClick() == ClickType.DROP)) {
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder() == holder
+                        && near(player, holder.npcId)) holder.back.run();
+            });
+            return;
+        }
         ShopListing listing = shop.listingBySlot(event.getRawSlot());
         if (listing == null || !ShopGuiService.allowed(holder.selling, listing.mode())) {
             return;
@@ -177,8 +186,8 @@ public final class ShopGuiListener implements Listener {
     private void refreshOrClose(Player player, Shop shop, ShopInventoryHolder original) {
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (!player.isOnline() || player.getOpenInventory().getTopInventory().getHolder() != original) return;
-            if (shop.hours().open(java.time.Instant.now()) && near(player, original.selling ? registry.collector() : shop.npcId())) {
-                gui.open(player, shop, original.selling);
+            if (shop.hours().open(java.time.Instant.now()) && near(player, original.npcId)) {
+                gui.open(player, shop, original.selling, original.npcId, original.back);
             } else if (player.isOnline()) {
                 player.closeInventory();
             }

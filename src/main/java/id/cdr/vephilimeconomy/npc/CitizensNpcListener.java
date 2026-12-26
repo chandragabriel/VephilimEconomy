@@ -1,7 +1,6 @@
 package id.cdr.vephilimeconomy.npc;
 
 import id.cdr.vephilimeconomy.gui.ShopGuiService;
-import id.cdr.vephilimeconomy.shop.Shop;
 import id.cdr.vephilimeconomy.shop.ShopRegistry;
 import id.cdr.vephilimeconomy.transaction.RuntimeSafetyState;
 import net.citizensnpcs.api.event.NPCRightClickEvent;
@@ -29,12 +28,8 @@ public final class CitizensNpcListener implements Listener {
     public void onNpcRightClick(NPCRightClickEvent event) {
         if (plugin instanceof id.cdr.vephilimeconomy.CdrVephilimEconomy economy
                 && economy.menus() != null && economy.menus().select(event)) return;
-        Shop shop = registry.findByNpcId(event.getNPC().getId()).orElse(null);
-        boolean collector = registry.collector() >= 0 && registry.collector() == event.getNPC().getId();
-        if (!collector && (shop == null || !shop.enabled() || !shop.buys())) {
-            return;
-        }
-
+        int id = event.getNPC().getId();
+        if (!registry.routes().containsKey(id)) return;
         if (safetyState.isStopped()) {
             String prefix = plugin.getConfig().getString("messages.prefix", "");
             String message = plugin.getConfig().getString("messages.safety-stop",
@@ -43,14 +38,6 @@ public final class CitizensNpcListener implements Listener {
             return;
         }
 
-        if (collector) {
-            gui.collect(event.getClicker());
-            return;
-        }
-        if (!shop.hours().open(java.time.Instant.now())) {
-            event.getClicker().sendMessage("Toko tutup. Jam buka " + shop.hours().label());
-            return;
-        }
-        gui.open(event.getClicker(), shop);
+        gui.visit(event.getClicker(), id);
     }
 }
