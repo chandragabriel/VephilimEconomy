@@ -22,6 +22,8 @@ public final class ShopRegistry {
 
     private final Map<String, Shop> shopsById = new LinkedHashMap<>();
     private final Map<Integer, Shop> shopsByNpcId = new LinkedHashMap<>();
+    private int collector = -1;
+    public int collector() { return collector; }
     private int rejectedDefinitions;
     private int configurationWarnings;
 
@@ -38,6 +40,9 @@ public final class ShopRegistry {
             throw new IOException("Invalid YAML in shops.yml: " + exception.getMessage(), exception);
         }
 
+        collector = yaml.getInt("collector-npc-id", -1);
+        if (collector < -1 || (yaml.contains("collector-npc-id") && !yaml.isInt("collector-npc-id")))
+            throw new IOException("collector-npc-id tidak valid");
         int schema = ShopsSchemaManager.detectSchema(yaml);
         ShopsSchemaManager.validateSupported(schema);
         if (schema < ShopsSchemaManager.CURRENT_SCHEMA && logger != null) {
@@ -65,7 +70,8 @@ public final class ShopRegistry {
                     throw new IllegalArgumentException("shop id duplikat: " + shop.id());
                 }
 
-                if (shop.enabled() && shop.npcId() >= 0) {
+                if (shop.enabled() && shop.buys() && shop.npcId() >= 0) {
+                    if (shop.npcId() == collector) throw new IllegalArgumentException("NPC ini sudah menjadi Pengepul");
                     Shop duplicate = shopsByNpcId.get(shop.npcId());
                     if (duplicate != null) {
                         throw new IllegalArgumentException("NPC ID " + shop.npcId()
@@ -74,9 +80,9 @@ public final class ShopRegistry {
                 }
 
                 shopsById.put(shop.id(), shop);
-                if (shop.enabled() && shop.npcId() >= 0) {
+                if (shop.enabled() && shop.buys() && shop.npcId() >= 0) {
                     shopsByNpcId.put(shop.npcId(), shop);
-                } else if (shop.enabled()) {
+                } else if (shop.enabled() && shop.buys()) {
                     logger.warning("Shop '" + shop.id() + "' enabled tetapi npc-id belum valid. Shop tidak dibind ke NPC.");
                 }
 

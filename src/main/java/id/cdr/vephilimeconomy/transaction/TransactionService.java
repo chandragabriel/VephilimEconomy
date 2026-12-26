@@ -69,6 +69,11 @@ public final class TransactionService {
      */
     public TransactionResult execute(Player player, Shop shop, ShopListing listing, TransactionType type,
                                      int amount, double expectedUnitPrice) {
+        return execute(player, shop, listing, type, amount, expectedUnitPrice, null);
+    }
+
+    public TransactionResult execute(Player player, Shop shop, ShopListing listing, TransactionType type,
+                                     int amount, double expectedUnitPrice, java.util.Set<Integer> slots) {
         UUID transactionId = UUID.randomUUID();
 
         if (safetyState.isStopped()) {
@@ -129,7 +134,7 @@ public final class TransactionService {
                         TransactionFailure.NOT_ALLOWED, "Item template unavailable: " + listing.id());
                 return type == TransactionType.BUY
                         ? buy(transactionId, player, shop, listing, template, date, amount, expectedUnitPrice)
-                        : sell(transactionId, player, shop, listing, template, date, amount, expectedUnitPrice);
+                        : sell(transactionId, player, shop, listing, template, date, amount, expectedUnitPrice, slots);
             } finally {
                 lock.unlock();
             }
@@ -154,6 +159,9 @@ public final class TransactionService {
     public int trackedPlayerCount() {
         return lastTransaction.size();
     }
+
+    public int batchSize() { return maxAmount; }
+    public long batchDelay() { return Math.max(1L, cooldownMillis / 50L + 2L); }
 
     public int inFlightCount() {
         return inFlightPlayers.size();
@@ -300,7 +308,7 @@ public final class TransactionService {
     }
 
     private TransactionResult sell(UUID tx, Player player, Shop shop, ShopListing listing, org.bukkit.inventory.ItemStack template, java.time.LocalDate date,
-                                   int amount, double expectedUnitPrice) {
+                                   int amount, double expectedUnitPrice, java.util.Set<Integer> slots) {
         int stockBefore = stocks.getStock(shop.id(), listing.id());
         double unitPrice = quote(shop, listing, stockBefore, TransactionType.SELL);
         if (priceChanged(expectedUnitPrice, unitPrice)) {
@@ -315,7 +323,7 @@ public final class TransactionService {
                     "current=" + stockBefore + "; requested=" + amount + "; max=" + listing.maxStock(),
                     stockBefore, unitPrice);
         }
-        int owned = InventoryUtil.countPlain(player.getInventory(), template);
+        int owned = InventoryUtil.countPlain(player.getInventory(), template, slots);
         if (owned < amount) {
             return rejectAtPrice(tx, player, shop, listing, TransactionType.SELL, amount,
                     TransactionFailure.INSUFFICIENT_ITEMS,
@@ -340,7 +348,7 @@ public final class TransactionService {
                     amount, stockBefore, unitPrice, detail);
         }
 
-        if (!InventoryUtil.removePlain(player.getInventory(), template, amount)) {
+        if (!InventoryUtil.removePlain(player.getInventory(), template, amount, slots)) {
             String detail = "item removal failed after pre-validation";
             if (!cleanupJournal(pending, tx, "item removal failure cleanup")) {
                 detail += "; journalCleanup=false";

@@ -52,6 +52,9 @@ public final class Shop {
         this.listingsBySlot = Collections.unmodifiableMap(bySlot);
     }
 
+    public boolean buys() { return listings.values().stream().anyMatch(i -> i.mode().canBuy()); }
+    public boolean sells() { return listings.values().stream().anyMatch(i -> i.mode().canSell()); }
+
     public String id() {
         return id;
     }

@@ -129,23 +129,47 @@ public final class AdminMenus implements Listener {
     public void open(Player p) {
         if (!p.hasPermission(ADMIN)) return;
         selecting.remove(p.getUniqueId());
-        shops(p, 0);
+        Menu home = new Menu("Vephilim • Shop Manager");
+        home.button(19, Material.EMERALD, "Buy Shop Manager", () -> shops(p, 0, 1));
+        home.button(22, Material.CHEST, "Semua kategori • buat dan kelola", () -> shops(p, 0, 0));
+        home.button(25, Material.HOPPER, "Sell Shop Manager", () -> shops(p, 0, 2));
+        home.button(38, Material.COMPASS, "Bind NPC Pengepul • " + plugin.collectorId(), () -> choose(p, "@collector"));
+        home.button(42, Material.SHEARS, "Lepas Pengepul", () -> confirm(p, "Lepas Pengepul", "collector -1"));
+        p.openInventory(home.inventory);
     }
 
-    private void shops(Player p, int page) {
+    private void choose(Player p, String id) {
+            p.closeInventory();
+            UUID uuid = p.getUniqueId();
+            String token = new String(id);
+            selecting.put(uuid, token);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (selecting.get(uuid) == token) {
+                    selecting.remove(uuid);
+                    p.sendMessage("Pemilihan NPC berakhir.");
+                }
+            }, 600L);
+            p.sendMessage("Klik kanan NPC dalam 30 detik. /cve admin untuk batal.");
+
+    }
+
+    private void shops(Player p, int page, int side) {
         var config = YamlConfiguration.loadConfiguration(new java.io.File(plugin.getDataFolder(), "gui/admin.yml"));
         Menu menu = new Menu(config.getString("title", "Shop Manager") + " • " + (page + 1));
-        List<String> ids = plugin.runtimeShopIds();
+        List<String> ids = plugin.runtimeShopIds().stream().filter(id -> {
+            Shop s = plugin.findRuntimeShop(id).orElseThrow();
+            return side == 0 || s.listings().isEmpty() || (side == 1 ? s.buys() : s.sells());
+        }).toList();
         for (int i = page * 45; i < Math.min(ids.size(), page * 45 + 45); i++) {
             String id = ids.get(i);
             Shop entry = plugin.findRuntimeShop(id).orElseThrow();
             menu.button(i % 45, ShopStyle.visual(entry.style().icon(), entry.enabled() ? Material.CHEST : Material.BARREL),
-                    id + " • " + (entry.enabled() ? "Aktif" : "Nonaktif") + " • NPC " + entry.npcId(),
+                    id + " • " + (entry.enabled() ? "Aktif" : "Nonaktif") + (side == 2 || !entry.buys() ? " • Pengepul " + plugin.collectorId() : " • NPC " + entry.npcId()),
                     () -> shop(p, id, 0));
         }
-        if (page > 0) menu.button(45, Material.ARROW, "Sebelumnya", () -> shops(p, page - 1));
+        if (page > 0) menu.button(45, Material.ARROW, "Sebelumnya", () -> shops(p, page - 1, side));
         if (ids.size() > (page + 1) * 45)
-            menu.button(53, Material.ARROW, "Berikutnya", () -> shops(p, page + 1));
+            menu.button(53, Material.ARROW, "Berikutnya", () -> shops(p, page + 1, side));
         toolbar(menu, config, "create", 46, Material.EMERALD, "Buat shop",
                 () -> keyboard(p, "ID shop", "", "abcdefghijklmnopqrstuvwxyz0123456789_-", 48,
                         id -> confirm(p, "Buat " + id, "shop create " + id), () -> open(p)));
@@ -174,20 +198,11 @@ public final class AdminMenus implements Listener {
         if (page > 0) menu.button(45, Material.ARROW, "Sebelumnya", () -> shop(p, id, page - 1));
         if (items.size() > (page + 1) * 45)
             menu.button(53, Material.ARROW, "Berikutnya", () -> shop(p, id, page + 1));
-        menu.button(46, Material.COMPASS, "Bind NPC • saat ini " + shop.npcId(), () -> {
-            p.closeInventory();
-            UUID uuid = p.getUniqueId();
-            String token = new String(id);
-            selecting.put(uuid, token);
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (selecting.get(uuid) == token) {
-                    selecting.remove(uuid);
-                    p.sendMessage("Pemilihan NPC berakhir.");
-                }
-            }, 600L);
-            p.sendMessage("Klik kanan NPC dalam 30 detik. /cve admin untuk batal.");
-        });
-        menu.button(47, Material.SHEARS, "Lepas NPC", () -> confirm(p, "Lepas " + id, "shop bind " + id + " -1"));
+        if (shop.buys() || shop.listings().isEmpty()) {
+            menu.button(46, Material.COMPASS, "Bind NPC BUY • " + shop.npcId(), () -> choose(p, id));
+            menu.button(47, Material.SHEARS, "Lepas NPC BUY", () -> confirm(p, "Lepas " + id, "shop bind " + id + " -1"));
+        } else menu.button(46, Material.COMPASS, "Pengepul semua kategori • " + plugin.collectorId(),
+                () -> choose(p, "@collector"));
         String toggle = shop.enabled() ? "disable" : "enable";
         menu.button(48, Material.LEVER, toggle, () -> confirm(p, toggle + " " + id, "shop " + toggle + " " + id));
         menu.button(49, Material.OAK_DOOR, "Kembali", () -> open(p));
@@ -602,7 +617,8 @@ public final class AdminMenus implements Listener {
         event.setCancelled(true);
         if (p.hasPermission(ADMIN)) {
             int npc = event.getNPC().getId();
-            confirm(p, id + " → NPC #" + npc + " " + event.getNPC().getName(), "shop bind " + id + " " + npc);
+            if (id.equals("@collector")) confirm(p, "Pengepul → NPC #" + npc, "collector " + npc);
+            else confirm(p, id + " → NPC #" + npc + " " + event.getNPC().getName(), "shop bind " + id + " " + npc);
         }
         return true;
     }

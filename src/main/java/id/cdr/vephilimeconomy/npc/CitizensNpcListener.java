@@ -30,7 +30,8 @@ public final class CitizensNpcListener implements Listener {
         if (plugin instanceof id.cdr.vephilimeconomy.CdrVephilimEconomy economy
                 && economy.menus() != null && economy.menus().select(event)) return;
         Shop shop = registry.findByNpcId(event.getNPC().getId()).orElse(null);
-        if (shop == null || !shop.enabled()) {
+        boolean collector = registry.collector() >= 0 && registry.collector() == event.getNPC().getId();
+        if (!collector && (shop == null || !shop.enabled() || !shop.buys())) {
             return;
         }
 
@@ -42,6 +43,10 @@ public final class CitizensNpcListener implements Listener {
             return;
         }
 
+        if (collector) {
+            gui.collect(event.getClicker());
+            return;
+        }
         if (!shop.hours().open(java.time.Instant.now())) {
             event.getClicker().sendMessage("Toko tutup. Jam buka " + shop.hours().label());
             return;

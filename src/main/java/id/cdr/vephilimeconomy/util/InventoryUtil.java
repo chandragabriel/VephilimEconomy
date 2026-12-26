@@ -36,8 +36,14 @@ public final class InventoryUtil {
     }
 
     public static int countPlain(PlayerInventory inventory, ItemStack template) {
+        return countPlain(inventory, template, null);
+    }
+
+    public static int countPlain(PlayerInventory inventory, ItemStack template, java.util.Set<Integer> slots) {
+        int index = 0;
         int count = 0;
         for (ItemStack stack : inventory.getStorageContents()) {
+            if (slots != null && !slots.contains(index++)) continue;
             if (stack != null && stack.isSimilar(template)) {
                 count += stack.getAmount();
             }
@@ -78,10 +84,14 @@ public final class InventoryUtil {
     }
 
     public static boolean removePlain(PlayerInventory inventory, ItemStack template, int amount) {
+        return removePlain(inventory, template, amount, null);
+    }
+
+    public static boolean removePlain(PlayerInventory inventory, ItemStack template, int amount, java.util.Set<Integer> slots) {
         if (amount <= 0) {
             return true;
         }
-        if (countPlain(inventory, template) < amount) {
+        if (countPlain(inventory, template, slots) < amount) {
             return false;
         }
 
@@ -89,6 +99,7 @@ public final class InventoryUtil {
         int remaining = amount;
         ItemStack[] contents = inventory.getStorageContents();
         for (int slot = 0; slot < contents.length && remaining > 0; slot++) {
+            if (slots != null && !slots.contains(slot)) continue;
             ItemStack stack = contents[slot];
             if (stack == null || !stack.isSimilar(template)) {
                 continue;

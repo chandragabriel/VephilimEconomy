@@ -179,6 +179,11 @@ public final class ShopAdminService {
                 yaml -> requireShop(yaml, id).set("size", size));
     }
 
+    public Result collector(String actor, int npcId) {
+        if (npcId < -1) return Result.fail("ID NPC tidak valid");
+        return mutate(actor, "COLLECTOR_BIND", "npcId=" + npcId, yaml -> yaml.set("collector-npc-id", npcId));
+    }
+
     public Result bindNpc(String actor, String rawId, int npcId) {
         if (npcId < -1) {
             return Result.fail("NPC ID harus -1 (unbind) atau >= 0.");

@@ -95,6 +95,12 @@ public final class CveCommand implements CommandExecutor, TabCompleter {
         }
 
         switch (sub) {
+            case "collector" -> {
+                Integer npc = args.length == 2 ? parseInt(args[1]) : null;
+                if (npc == null) return usage(sender, "/cve collector <npc-id|-1>");
+                send(sender, plugin.shopAdminService().collector(sender.getName(), npc));
+                return true;
+            }
             case "admin" -> {
                 if (sender instanceof org.bukkit.entity.Player player) plugin.menus().open(player);
                 else sender.sendMessage("Gunakan dalam game.");
@@ -706,6 +712,7 @@ public final class CveCommand implements CommandExecutor, TabCompleter {
             String input = args[0].toLowerCase(Locale.ROOT);
             List<String> result = new ArrayList<>();
             if (hasAdmin(sender)) {
+                addIfStarts(result, "collector", input);
                 addIfStarts(result, "admin", input);
                 addIfStarts(result, "backup", input);
                 addIfStarts(result, "reload", input);

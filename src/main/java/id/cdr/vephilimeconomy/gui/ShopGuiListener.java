@@ -47,6 +47,7 @@ public final class ShopGuiListener implements Listener {
         this.bulkAmount = Math.max(1, bulkAmount);
         double normalizedDistance = Math.max(1.0D, Math.min(32.0D, maxNpcDistance));
         this.maxNpcDistanceSquared = normalizedDistance * normalizedDistance;
+        gui.collector(new CollectorMenu(plugin, registry, gui, transactions, economy, this::near));
     }
 
     @EventHandler
@@ -60,6 +61,21 @@ public final class ShopGuiListener implements Listener {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
+        if (holder.selling && holder.shopId().isEmpty()) {
+            if (holder.busy || !near(player, registry.collector())) return;
+            Runnable action = holder.actions.get(event.getRawSlot());
+            if (holder.select != null && event.getClickedInventory() == event.getView().getBottomInventory()
+                    && event.getSlot() >= 0 && event.getSlot() < 36) {
+                int slot = event.getSlot();
+                action = () -> holder.select.accept(slot);
+            }
+            Runnable chosen = action;
+            if (chosen != null) plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (!holder.busy && player.isOnline() && player.getOpenInventory().getTopInventory().getHolder() == holder
+                        && near(player, registry.collector())) chosen.run();
+            });
+            return;
+        }
         if (event.getClickedInventory() == null || event.getClickedInventory() != top) {
             return;
         }
@@ -70,14 +86,14 @@ public final class ShopGuiListener implements Listener {
             return;
         }
 
-        if (!isNearBoundNpc(player, shop)) {
+        if (!near(player, holder.selling ? registry.collector() : shop.npcId())) {
             player.closeInventory();
             sendConfigured(player, "messages.too-far", "<red>Kamu terlalu jauh dari pedagang.</red>");
             return;
         }
 
         ShopListing listing = shop.listingBySlot(event.getRawSlot());
-        if (listing == null) {
+        if (listing == null || !ShopGuiService.allowed(holder.selling, listing.mode())) {
             return;
         }
 
@@ -100,6 +116,10 @@ public final class ShopGuiListener implements Listener {
             return;
         }
 
+        if (holder.selling != (type == TransactionType.SELL)) {
+            player.sendMessage(holder.selling ? "Klik kanan untuk menjual." : "Klik kiri untuk membeli.");
+            return;
+        }
         if (!shop.hours().open(java.time.Instant.now())) {
             player.sendMessage("Toko tutup. Jam buka " + shop.hours().label());
             player.closeInventory();
@@ -157,20 +177,20 @@ public final class ShopGuiListener implements Listener {
     private void refreshOrClose(Player player, Shop shop, ShopInventoryHolder original) {
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (!player.isOnline() || player.getOpenInventory().getTopInventory().getHolder() != original) return;
-            if (shop.hours().open(java.time.Instant.now()) && isNearBoundNpc(player, shop)) {
-                gui.open(player, shop);
+            if (shop.hours().open(java.time.Instant.now()) && near(player, original.selling ? registry.collector() : shop.npcId())) {
+                gui.open(player, shop, original.selling);
             } else if (player.isOnline()) {
                 player.closeInventory();
             }
         });
     }
 
-    private boolean isNearBoundNpc(Player player, Shop shop) {
-        if (shop.npcId() < 0) {
+    private boolean near(Player player, int npcId) {
+        if (npcId < 0) {
             return false;
         }
 
-        NPC npc = CitizensAPI.getNPCRegistry().getById(shop.npcId());
+        NPC npc = CitizensAPI.getNPCRegistry().getById(npcId);
         if (npc == null || !npc.isSpawned() || npc.getEntity() == null) {
             return false;
         }

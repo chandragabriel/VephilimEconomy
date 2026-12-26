@@ -72,6 +72,9 @@ public final class CdrVephilimEconomy extends JavaPlugin {
             return;
         }
         ensureResource("gui/admin.yml");
+        ensureResource("gui/buy.yml");
+        ensureResource("gui/sell.yml");
+        ensureResource("gui/sell-categories.yml");
 
         safetyState = new RuntimeSafetyState(getDataFolder(), getLogger());
         safetyState.load();
@@ -371,6 +374,8 @@ public final class CdrVephilimEconomy extends JavaPlugin {
         }
         return shopRegistry.findById(rawShopId.trim().toLowerCase(Locale.ROOT));
     }
+
+    public int collectorId() { return shopRegistry.collector(); }
 
     public List<String> runtimeShopIds() {
         if (shopRegistry == null) {
