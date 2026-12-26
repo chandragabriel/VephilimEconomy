@@ -1,3 +1,29 @@
+## v1.2.0 • Pengelolaan toko lewat inventory
+
+**Upgrade saat server mati.** Simpan salinan lengkap folder plugin, termasuk file tersembunyi, dan JAR lama. Pasang satu JAR v1.2.0. Versi ini sudah mencakup v1.1.0. Uji dahulu pada salinan server dengan provider ekonomi terpisah. Untuk rollback sebelum transaksi baru terjadi, pulihkan seluruh folder lama beserta JAR lama. Jangan menjalankan versi lama dengan folder baru karena lokasi stok berbeda. Setelah ada transaksi, rekonsiliasi stok dan saldo dahulu.
+
+| Lokasi | Fungsi |
+|---|---|
+| shops/*.yml | Satu file per kategori |
+| gui/admin.yml | Judul, dekorasi dan ikon, label, slot toolbar utama. Buka ulang menu setelah diedit. |
+| settings/pricing.yml | Kebijakan harga |
+| messages/player.yml | Pesan pemain per kunci tanpa pembungkus messages. Nilai di config.yml menjadi fallback. |
+| data/stock.yml | Stok, backup dan penanda inisialisasi. Jangan menghapus data atau file tersembunyi .layout-v2. |
+| backups/ | Salinan migrasi dan backup manual |
+| config.yml | Pengaturan runtime dan governance |
+
+Jika root dan data berisi dua sumber stok, startup berhenti. Simpan keduanya dan periksa jurnal sebelum memilih snapshot yang benar.
+
+### Uji di Paper 1.21.11 dengan Citizens dan Vault
+
+1. Catat NPC, harga, stok, dan saldo akun uji. Bandingkan lagi sesudah startup dan restart kedua. Jalankan /cve doctor.
+2. /cve admin → Buat shop → masukkan ID dengan keyboard inventory. Buka kategori dan ubah nama serta ukuran melalui Pengaturan toko.
+3. Tambah dari inventory → klik kiri material vanilla di inventory bawah atau klik kanan lalu taruh pada area atas. Hanya material yang disalin. Periksa jumlah item pemain tetap sama setelah menutup menu. Item dengan metadata khusus belum didukung.
+4. Pilih slot kosong. Atur mode, harga, stok awal dan batas, lalu simpan. Coba angka khusus dan tombol ±1/10/100. Perubahan harga tetap mengikuti aturan governance. Untuk BUY_SELL isi kedua harga dan pastikan BUY ≥ SELL.
+5. Buka preview. Uji klik biasa, shift, tombol angka dan drag. Pastikan tidak terjadi transaksi. Tutup dengan ESC.
+6. Bind dari daftar NPC atau klik kanan NPC lalu konfirmasi. Aktifkan toko. Uji transaksi dari akun pemain, cek saldo, stok, lalu coba menyimpan perubahan stok lama setelah ada transaksi. Editor harus meminta pemeriksaan ulang.
+7. Uji /cve backup, /cve reload, /cve reload hard dan restart. Periksa saldo, stok, binding dan hak akses pemain biasa.
+
 ## v1.1.0 • Shop Manager
 
 - Gunakan Java 21 dan Paper 1.21.11 dengan Vault, provider ekonomi, dan Citizens. Stop server dan cadangkan folder plugin sebelum upgrade.

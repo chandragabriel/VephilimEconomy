@@ -67,9 +67,14 @@ public final class CategoryStore {
 
     public Path backup() throws IOException {
         Path dir = Files.createTempDirectory(Files.createDirectories(root.resolve("backups")), "shop-");
-        for (String name : List.of("shops.yml", "pricing.yml", "config.yml", "stock.yml")) {
+        for (String name : List.of("shops.yml", "settings/pricing.yml", "config.yml", "gui/admin.yml",
+                "messages/player.yml", "data/stock.yml", "data/stock.yml.bak", "data/stock.yml.initialized",
+                ".layout-v2", "data/.layout-v2")) {
             Path file = root.resolve(name);
-            if (Files.isRegularFile(file)) Files.copy(file, dir.resolve(name));
+            if (Files.isRegularFile(file)) {
+                Files.createDirectories(dir.resolve(name).getParent());
+                Files.copy(file, dir.resolve(name));
+            }
         }
         if (Files.exists(folder)) {
             Files.createDirectory(dir.resolve("shops"));

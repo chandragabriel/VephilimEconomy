@@ -77,7 +77,7 @@ public final class ShopGuiService {
         }
     }
 
-    private ItemStack render(Player player, Shop shop, ShopListing listing) {
+    public ItemStack render(Player player, Shop shop, ShopListing listing) {
         ItemStack stack = new ItemStack(listing.material());
         ItemMeta meta = stack.getItemMeta();
         meta.displayName(miniMessage.deserialize("<white><bold>" + escapeMini(prettyName(listing.material().name())) + "</bold></white>"));

@@ -1,0 +1,11 @@
+# Slot toolbar 45-53. 45 dan 53 khusus navigasi halaman.
+title: "Shop Manager"
+decoration: GRAY_STAINED_GLASS_PANE
+buttons:
+  create: {slot: 46, icon: EMERALD, label: "Buat shop"}
+  npcs: {slot: 47, icon: COMPASS, label: "NPC Manager"}
+  doctor: {slot: 48, icon: COMPARATOR, label: "Diagnostik"}
+  status: {slot: 49, icon: BOOK, label: "Status"}
+  backup: {slot: 50, icon: ENDER_CHEST, label: "Backup"}
+  reload: {slot: 51, icon: CLOCK, label: "Reload"}
+  hard: {slot: 52, icon: BLAZE_POWDER, label: "Hard reload"}
