@@ -415,6 +415,7 @@ public final class ShopAdminService {
         byte[] original;
         YamlConfiguration yaml;
         try {
+            plugin.categories().requireSynced();
             original = Files.readAllBytes(shopsFile.toPath());
             yaml = loadStrict(shopsFile);
             mutation.apply(yaml);
@@ -443,6 +444,13 @@ public final class ShopAdminService {
         }
 
         CdrVephilimEconomy.ReloadResult reload = plugin.reloadRuntime();
+        if (reload.success()) {
+            try {
+                plugin.categories().publish(original);
+            } catch (IOException ex) {
+                reload = new CdrVephilimEconomy.ReloadResult(false, ex.getMessage());
+            }
+        }
         if (!reload.success()) {
             String rollbackMessage;
             boolean rollbackHealthy = false;
