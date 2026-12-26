@@ -144,7 +144,6 @@ public final class CdrVephilimEconomy extends JavaPlugin {
     @Override
     public void onDisable() {
         if (menus != null) menus.reset();
-        if (menus != null) menus.reset();
         closeOpenShopInventories();
         unregisterRuntimeListeners();
 
@@ -277,6 +276,7 @@ public final class CdrVephilimEconomy extends JavaPlugin {
             return new ReloadResult(false, "Stock reconcile gagal. Runtime lama tetap aktif: " + exception.getMessage());
         }
 
+        if (menus != null) menus.reset();
         closeOpenShopInventories();
         unregisterRuntimeListeners();
 

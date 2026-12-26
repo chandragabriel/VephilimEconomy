@@ -93,6 +93,10 @@ public final class CategoryStore {
             for (var entry : parts.entrySet())
                 Files.writeString(staging.resolve(entry.getKey() + ".yml"), entry.getValue());
             Files.move(staging, folder, StandardCopyOption.ATOMIC_MOVE);
+        } else if (Files.exists(root.resolve("shops.yml.admin.pending"))) {
+            // Let the original recovery journal decide whether the snapshot committed.
+            // A stale category must never overwrite the pending snapshot.
+            requireSynced();
         } else importFiles();
     }
 
@@ -114,6 +118,8 @@ public final class CategoryStore {
     }
 
     public String importFiles() throws IOException {
+        if (Files.exists(root.resolve("shops.yml.admin.pending")))
+            throw new IOException("Selesaikan recovery mutation sebelum reload");
         var candidate = merge();
         if (split(candidate).equals(split(read(snapshot)))) return null;
         Path temp = Files.createTempFile(root, ".import-", ".tmp");

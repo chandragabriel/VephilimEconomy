@@ -1,3 +1,12 @@
+## v1.1.0 • Shop Manager
+
+- Gunakan Java 21 dan Paper 1.21.11 dengan Vault, provider ekonomi, dan Citizens. Stop server dan cadangkan folder plugin sebelum upgrade.
+- Startup pertama memecah katalog ke `plugins/CdrVephilimEconomy/shops/<id>.yml` setelah validasi. Pertahankan struktur `shops.<id>` dan gunakan satu ID per file. Salin satu kategori lalu ganti nama file dan ID untuk menambah kategori. Gunakan huruf kecil, angka, tanda minus atau garis bawah.
+- Edit kategori di folder tersebut. File root `shops.yml` adalah snapshot internal untuk journal dan schema. Jangan mengeditnya langsung. Penghapusan file menghapus kategori saat reload. Jangan mengosongkan folder secara manual.
+- `/cve admin` membutuhkan `cdrvephilimeconomy.admin`. Pilih kategori → Bind NPC → klik kanan Citizens dalam 30 detik → konfirmasi. Buka kembali menu untuk membatalkan. Aktifkan shop secara terpisah. Input nama, item, harga dan stok memakai tautan perintah di chat, lengkapi lalu kirim.
+- `/cve reload` memvalidasi kategori dan memuat runtime. `/cve reload hard` juga menolak transaksi pending, flush stok dan membuat backup sebelum membangun ulang runtime transaksi, harga, audit, GUI dan listener. Safety lock tetap aktif. Ganti JAR dengan restart server.
+- `/cve backup` menyimpan snapshot konfigurasi inti, kategori dan stok di `backups/shop-*`. Untuk memulihkan konfigurasi, stop server, simpan salinan kondisi terkini, ganti folder shops beserta shops.yml dari satu backup lalu restart. Jangan menimpa stok atau jurnal saat ada transaksi yang belum direkonsiliasi. Backup ini tidak mencakup saldo provider Vault. Kelola retensi backup secara manual.
+
 # CdrVephilimEconomy
 
 `CdrVephilimEconomy` adalah economy plugin khusus **Vephilim Roleplay** dengan pendekatan NPC-first. Citizens menjadi front-end perdagangan, sedangkan plugin menangani stock, harga, transaksi, recovery, audit, shop management, governance staff, controlled dynamic pricing, dan RP market events.
@@ -48,7 +57,7 @@ npc-id: -1
 enabled: false
 ```
 
-Existing server yang sudah memiliki `plugins/CdrVephilimEconomy/shops.yml` tidak ditimpa otomatis. Catalog harus di-merge ke config live atau dibuat melalui `/cve shop ...` agar binding/config existing aman.
+Existing server yang sudah memiliki `plugins/CdrVephilimEconomy/shops.yml` tidak ditimpa otomatis. Catalog harus di-merge ke kategori terkait atau dibuat melalui `/cve shop ...` agar binding/config existing aman.
 
 ## Core Economy
 
