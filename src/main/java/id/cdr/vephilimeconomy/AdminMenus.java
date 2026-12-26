@@ -4,7 +4,7 @@ import id.cdr.vephilimeconomy.shop.Shop;
 import id.cdr.vephilimeconomy.shop.ShopListing;
 import net.citizensnpcs.api.event.NPCRightClickEvent;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
+
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -14,6 +14,11 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.*;
 
 import java.util.*;
+import java.util.function.Consumer;
+import java.math.BigDecimal;
+import org.bukkit.configuration.file.YamlConfiguration;
+import net.citizensnpcs.api.CitizensAPI;
+import net.citizensnpcs.api.npc.NPC;
 
 public final class AdminMenus implements Listener {
     private final CdrVephilimEconomy plugin;
@@ -26,8 +31,12 @@ public final class AdminMenus implements Listener {
         final Inventory inventory;
         final Map<Integer,Runnable> buttons = new HashMap<>();
 
-        Menu(String name) {
-            inventory = Bukkit.createInventory(this, 54, Component.text(name));
+        Consumer<Material> pick;
+
+        Menu(String name) { this(54, Component.text(name)); }
+
+        Menu(int size, Component title) {
+            inventory = Bukkit.createInventory(this, size, title);
         }
 
         public Inventory getInventory() { return inventory; }
@@ -45,7 +54,28 @@ public final class AdminMenus implements Listener {
         Inventory top = event.getView().getTopInventory();
         if (!(top.getHolder() instanceof Menu menu)) return;
         event.setCancelled(true);
-        Runnable action = menu.buttons.get(event.getRawSlot());
+        Runnable selected = menu.buttons.get(event.getRawSlot());
+        if (menu.pick != null && event.getClickedInventory() == event.getWhoClicked().getInventory()) {
+            ItemStack source = event.getCurrentItem();
+            if (source == null || source.getType().isAir()) return;
+            if (event.isRightClick() && event.getClick() == ClickType.RIGHT) {
+                // Only vanilla pickup/placement inside the player's own inventory.
+                if (!event.getCursor().getType().isAir() || !source.hasItemMeta()) event.setCancelled(false);
+                return;
+            }
+            if (source.hasItemMeta()) {
+                event.getWhoClicked().sendMessage("Gunakan material vanilla tanpa metadata.");
+                return;
+            }
+            Material material = source.getType();
+            selected = () -> menu.pick.accept(material);
+        }
+        if (menu.pick != null && event.getClickedInventory() == top && !event.getCursor().getType().isAir()) {
+            if (event.getCursor().hasItemMeta()) return;
+            Material material = event.getCursor().getType();
+            selected = () -> menu.pick.accept(material);
+        }
+        Runnable action = selected;
         if (action == null || !(event.getWhoClicked() instanceof Player player)) return;
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (player.isOnline() && player.hasPermission(ADMIN)
@@ -55,7 +85,16 @@ public final class AdminMenus implements Listener {
 
     @EventHandler
     public void drag(InventoryDragEvent event) {
-        if (event.getView().getTopInventory().getHolder() instanceof Menu) event.setCancelled(true);
+        if (!(event.getView().getTopInventory().getHolder() instanceof Menu m)) return;
+        event.setCancelled(true);
+        if (m.pick == null || event.getOldCursor().hasItemMeta()
+                || event.getRawSlots().stream().noneMatch(i -> i < m.inventory.getSize())
+                || !(event.getWhoClicked() instanceof Player p)) return;
+        Material material = event.getOldCursor().getType();
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (p.isOnline() && p.hasPermission(ADMIN) && p.getOpenInventory().getTopInventory().getHolder() == m)
+                m.pick.accept(material);
+        });
     }
 
     @EventHandler
@@ -72,12 +111,6 @@ public final class AdminMenus implements Listener {
         if (p.hasPermission(ADMIN)) p.performCommand("cdrvephilimeconomy:cve " + args);
     }
 
-    private void suggest(Player p, String prefix, String hint) {
-        p.closeInventory();
-        p.sendMessage(Component.text("Klik untuk mengisi " + hint + " → /cve " + prefix)
-                .clickEvent(ClickEvent.suggestCommand("/cve " + prefix + " ")));
-    }
-
     private void confirm(Player p, String title, String args) {
         Menu menu = new Menu("Konfirmasi");
         menu.button(21, Material.LIME_CONCRETE, title, () -> run(p, args));
@@ -92,21 +125,33 @@ public final class AdminMenus implements Listener {
     }
 
     private void shops(Player p, int page) {
-        Menu menu = new Menu("Shop Manager • " + (page + 1));
+        var config = YamlConfiguration.loadConfiguration(new java.io.File(plugin.getDataFolder(), "gui/admin.yml"));
+        Menu menu = new Menu(config.getString("title", "Shop Manager") + " • " + (page + 1));
         List<String> ids = plugin.runtimeShopIds();
         for (int i = page * 45; i < Math.min(ids.size(), page * 45 + 45); i++) {
             String id = ids.get(i);
-            menu.button(i % 45, Material.CHEST, id, () -> shop(p, id, 0));
+            Shop entry = plugin.findRuntimeShop(id).orElseThrow();
+            menu.button(i % 45, entry.enabled() ? Material.CHEST : Material.BARREL,
+                    id + " • " + (entry.enabled() ? "Aktif" : "Nonaktif") + " • NPC " + entry.npcId(),
+                    () -> shop(p, id, 0));
         }
         if (page > 0) menu.button(45, Material.ARROW, "Sebelumnya", () -> shops(p, page - 1));
         if (ids.size() > (page + 1) * 45)
             menu.button(53, Material.ARROW, "Berikutnya", () -> shops(p, page + 1));
-        menu.button(46, Material.EMERALD, "Buat shop", () -> suggest(p, "shop create", "ID [ukuran] [nama]"));
-        menu.button(47, Material.BOOK, "Status", () -> run(p, "status"));
-        menu.button(48, Material.COMPARATOR, "Diagnostik", () -> run(p, "doctor"));
-        menu.button(50, Material.ENDER_CHEST, "Backup", () -> run(p, "backup"));
-        menu.button(51, Material.CLOCK, "Reload", () -> run(p, "reload"));
-        menu.button(52, Material.BLAZE_POWDER, "Hard reload", () -> confirm(p, "Hard reload", "reload hard"));
+        toolbar(menu, config, "create", 46, Material.EMERALD, "Buat shop",
+                () -> keyboard(p, "ID shop", "", "abcdefghijklmnopqrstuvwxyz0123456789_-", 48,
+                        id -> confirm(p, "Buat " + id, "shop create " + id), () -> open(p)));
+        toolbar(menu, config, "npcs", 47, Material.COMPASS, "NPC Manager", () -> npcs(p, null, 0));
+        toolbar(menu, config, "doctor", 48, Material.COMPARATOR, "Diagnostik", () -> run(p, "doctor"));
+        toolbar(menu, config, "status", 49, Material.BOOK, "Status", () -> run(p, "status"));
+        toolbar(menu, config, "backup", 50, Material.ENDER_CHEST, "Backup", () -> run(p, "backup"));
+        toolbar(menu, config, "reload", 51, Material.CLOCK, "Reload", () -> run(p, "reload"));
+        toolbar(menu, config, "hard", 52, Material.BLAZE_POWDER, "Hard reload",
+                () -> confirm(p, "Hard reload", "reload hard"));
+        Material decor = Material.matchMaterial(config.getString("decoration", "GRAY_STAINED_GLASS_PANE"));
+        if (decor != null && decor.isItem() && !decor.isAir()) {
+            for (int i = 45; i < 54; i++) if (!menu.buttons.containsKey(i)) menu.button(i, decor, " ", () -> {});
+        }
         p.openInventory(menu.inventory);
     }
 
@@ -138,29 +183,251 @@ public final class AdminMenus implements Listener {
         String toggle = shop.enabled() ? "disable" : "enable";
         menu.button(48, Material.LEVER, toggle, () -> confirm(p, toggle + " " + id, "shop " + toggle + " " + id));
         menu.button(49, Material.OAK_DOOR, "Kembali", () -> open(p));
-        menu.button(50, Material.WRITABLE_BOOK, "Tambah item", () -> suggest(p, "shop additem " + id,
-                "ID material/hand slot mode hargaBeli hargaJual stokAwal maks"));
-        menu.button(51, Material.NAME_TAG, "Nama", () -> suggest(p, "shop name " + id, "nama"));
-        menu.button(52, Material.PAPER, "Detail dan stok", () -> run(p, "shop info " + id));
+        menu.button(50, Material.WRITABLE_BOOK, "Tambah dari inventory", () -> pick(p, shop));
+        menu.button(51, Material.COMPARATOR, "Pengaturan toko", () -> settings(p, shop));
+        menu.button(52, Material.SPYGLASS, "Preview • ESC untuk keluar", () -> preview(p, shop));
         p.openInventory(menu.inventory);
     }
 
+    private void toolbar(Menu menu, YamlConfiguration config, String key, int slot, Material icon,
+                         String label, Runnable action) {
+        String path = "buttons." + key + ".";
+        int target = config.getInt(path + "slot", slot);
+        if (target < 46 || target > 52 || menu.buttons.containsKey(target)) {
+            target = 46;
+            while (menu.buttons.containsKey(target)) target++;
+        }
+        Material type = Material.matchMaterial(config.getString(path + "icon", icon.name()));
+        menu.button(target, type == null || !type.isItem() || type.isAir() ? icon : type,
+                config.getString(path + "label", label), action);
+    }
+
+    private void settings(Player p, Shop s) {
+        String id = s.id();
+        Menu m = new Menu("Pengaturan • " + id);
+        m.button(19, Material.NAME_TAG, "Nama toko", () ->
+                keyboard(p, "Nama", "", "abcdefghijklmnopqrstuvwxyz0123456789_- ", 40,
+                        name -> confirm(p, name, "shop name " + id + " " + name), () -> settings(p, s)));
+        m.button(21, Material.COMPASS, "Pilih dari daftar NPC", () -> npcs(p, id, 0));
+        m.button(23, Material.PAPER, "Detail dan stok", () -> run(p, "shop info " + id));
+        m.button(25, Material.BARRIER, "Hapus toko", () -> confirm(p, "Hapus " + id, "shop delete " + id + " CONFIRM"));
+        for (int row = 1; row <= 6; row++) {
+            int size = row * 9;
+            m.button(28 + row, size == s.size() ? Material.LIME_DYE : Material.GRAY_DYE,
+                    size + " slot", () -> confirm(p, "Ubah ke " + size, "shop size " + id + " " + size));
+        }
+        m.button(49, Material.ARROW, "Kembali", () -> shop(p, id, 0));
+        p.openInventory(m.inventory);
+    }
+
+    private void npcs(Player p, String target, int page) {
+        List<NPC> entries = new ArrayList<>();
+        CitizensAPI.getNPCRegistry().forEach(entries::add);
+        entries.sort(Comparator.comparingInt(NPC::getId));
+        Map<Integer,List<String>> linked = new HashMap<>();
+        for (String id : plugin.runtimeShopIds()) {
+            int npc = plugin.findRuntimeShop(id).orElseThrow().npcId();
+            linked.computeIfAbsent(npc, k -> new ArrayList<>()).add(id);
+        }
+        Menu m = new Menu(target == null ? "Daftar NPC • " + (page + 1) : "Bind • " + target);
+        for (int i = page * 45; i < Math.min(entries.size(), page * 45 + 45); i++) {
+            NPC npc = entries.get(i);
+            List<String> ids = linked.getOrDefault(npc.getId(), List.of());
+            String title = "#" + npc.getId() + " " + npc.getName() + " • " + (ids.isEmpty() ? "Bebas" : String.join(", ", ids));
+            m.button(i % 45, ids.isEmpty() ? Material.PLAYER_HEAD : Material.EMERALD, title, () -> {
+                if (target != null) confirm(p, target + " → " + title, "shop bind " + target + " " + npc.getId());
+                else if (!ids.isEmpty()) shop(p, ids.get(0), 0);
+                else p.sendMessage("Buka kategori → Pengaturan toko → Pilih dari daftar NPC.");
+            });
+        }
+        if (page > 0) m.button(45, Material.ARROW, "Sebelumnya", () -> npcs(p, target, page - 1));
+        if (entries.size() > page * 45 + 45) m.button(53, Material.ARROW, "Berikutnya", () -> npcs(p, target, page + 1));
+        m.button(49, Material.OAK_DOOR, "Kembali", () -> {
+            if (target == null) open(p); else settings(p, plugin.findRuntimeShop(target).orElseThrow());
+        });
+        p.openInventory(m.inventory);
+    }
+
+    private void preview(Player p, Shop shop) {
+        Menu m = new Menu(shop.size(), net.kyori.adventure.text.minimessage.MiniMessage.miniMessage()
+                .deserialize(shop.displayName()));
+        for (ShopListing item : shop.listings().values())
+            m.inventory.setItem(item.slot(), plugin.preview(p, shop, item));
+        p.openInventory(m.inventory);
+    }
+
+    private void keyboard(Player p, String title, String value, String keys, int max,
+                          Consumer<String> accept, Runnable back) {
+        Menu m = new Menu(title + " • " + value);
+        for (int i = 0; i < keys.length(); i++) {
+            char key = keys.charAt(i);
+            m.button(i, Material.PAPER, key == ' ' ? "Spasi" : String.valueOf(key), () -> {
+                if (value.length() < max && !(key == '.' && value.contains(".")))
+                    keyboard(p, title, value + key, keys, max, accept, back);
+            });
+        }
+        if (keys.contains(" ")) m.button(42, Material.FEATHER, "Aa", () ->
+                keyboard(p, title, value, Character.isLowerCase(keys.charAt(0))
+                        ? keys.toUpperCase(Locale.ROOT) : keys.toLowerCase(Locale.ROOT), max, accept, back));
+        m.button(45, Material.ARROW, "Kembali", back);
+        m.button(48, Material.RED_DYE, "Hapus satu", () ->
+                keyboard(p, title, value.substring(0, Math.max(0, value.length()-1)), keys, max, accept, back));
+        m.button(49, Material.BOOK, "Input • " + value, () -> {});
+        m.button(53, Material.LIME_DYE, "Lanjut", () -> {
+            if (!value.isBlank() && !value.equals(".")) accept.accept(value.trim());
+        });
+        p.openInventory(m.inventory);
+    }
+
+    private void number(Player p, String title, BigDecimal value, BigDecimal limit, boolean decimal,
+                        Consumer<BigDecimal> save, Runnable back) {
+        Menu m = new Menu(title + " • " + value.toPlainString());
+        int[] delta = {-100, -10, -1, 1, 10, 100};
+        for (int i = 0; i < delta.length; i++) {
+            int step = delta[i];
+            m.button(i < 3 ? i + 19 : i + 20, step < 0 ? Material.RED_DYE : Material.LIME_DYE,
+                    (step > 0 ? "+" : "") + step, () ->
+                            number(p, title, EditorValues.adjust(value, step, limit), limit, decimal, save, back));
+        }
+        m.button(22, Material.GOLD_INGOT, title + " • " + value.toPlainString(), () -> {});
+        m.button(30, Material.WRITABLE_BOOK, "Angka khusus", () ->
+                keyboard(p, title, "", decimal ? "1234567890." : "1234567890", 16, raw -> {
+                    BigDecimal custom = new BigDecimal(raw);
+                    if (custom.compareTo(limit) > 0) p.sendMessage("Maksimum " + limit);
+                    else number(p, title, custom, limit, decimal, save, back);
+                }, () -> number(p, title, value, limit, decimal, save, back)));
+        m.button(32, Material.EMERALD, "Simpan " + value.toPlainString(), () -> save.accept(value));
+        m.button(49, Material.ARROW, "Batal", back);
+        p.openInventory(m.inventory);
+    }
+
+    private static final BigDecimal MAX = BigDecimal.valueOf(Integer.MAX_VALUE);
+
+    private void pick(Player p, Shop shop) {
+        Menu m = new Menu("Klik item di inventory bawah");
+        m.button(22, Material.HOPPER, "Klik kiri untuk salin material • klik kanan lalu taruh di atas", () -> {});
+        m.pick = material -> {
+            if (!material.isItem() || material.isAir()) return;
+            String listing = EditorValues.listingId(material.name(), shop.listings().keySet());
+            slots(p, shop, slot -> draft(p, new Draft(shop, material, listing, slot)), () -> pick(p, shop));
+        };
+        m.button(49, Material.ARROW, "Kembali", () -> shop(p, shop.id(), 0));
+        p.openInventory(m.inventory);
+    }
+
+    private void slots(Player p, Shop shop, Consumer<Integer> accept, Runnable back) {
+        Menu m = new Menu(shop.size(), Component.text("Pilih slot kosong • klik item untuk batal"));
+        for (int i = 0; i < shop.size(); i++) {
+            int slot = i;
+            ShopListing existing = shop.listingBySlot(i);
+            if (existing != null) m.button(i, existing.material(), existing.id() + " • Terisi", back);
+            else m.button(i, Material.LIGHT_BLUE_STAINED_GLASS_PANE, "Slot " + i, () -> accept.accept(slot));
+        }
+        p.openInventory(m.inventory);
+    }
+
+    private static final class Draft {
+        final Shop shop;
+        final Material type;
+        final int slot;
+        String id;
+        String mode = "BUY";
+        BigDecimal buy = BigDecimal.ONE, sell = BigDecimal.ZERO;
+        int initial = 0, max = 64;
+
+        Draft(Shop shop, Material type, String id, int slot) {
+            this.shop = shop;
+            this.type = type;
+            this.id = id;
+            this.slot = slot;
+        }
+    }
+
+    private void draft(Player p, Draft d) {
+        Menu m = new Menu("Item baru • slot " + d.slot);
+        Runnable back = () -> draft(p, d);
+        m.button(13, d.type, d.id + " • Ubah ID", () ->
+                keyboard(p, "ID", "", "abcdefghijklmnopqrstuvwxyz0123456789_-", 48,
+                        id -> { d.id = id; back.run(); }, back));
+        m.button(19, Material.LEVER, "Mode • " + d.mode, () -> {
+            d.mode = switch (d.mode) { case "BUY" -> "SELL"; case "SELL" -> "BUY_SELL"; default -> "BUY"; };
+            back.run();
+        });
+        m.button(20, Material.GOLD_INGOT, "BUY • " + d.buy, () ->
+                number(p, "BUY", d.buy, MAX, true, n -> { d.buy = n; back.run(); }, back));
+        m.button(21, Material.IRON_INGOT, "SELL • " + d.sell, () ->
+                number(p, "SELL", d.sell, MAX, true, n -> { d.sell = n; back.run(); }, back));
+        m.button(23, Material.BARREL, "Awal • " + d.initial, () ->
+                number(p, "Awal", BigDecimal.valueOf(d.initial), BigDecimal.valueOf(d.max), false,
+                        n -> { d.initial = n.intValueExact(); back.run(); }, back));
+        m.button(24, Material.CHEST, "Maks • " + d.max, () ->
+                number(p, "Maks", BigDecimal.valueOf(d.max), MAX, false,
+                        n -> { d.max = n.intValueExact(); back.run(); }, back));
+        m.button(40, Material.EMERALD, "Simpan item", () -> {
+            if (d.initial > d.max || d.shop.listings().containsKey(d.id)) {
+                p.sendMessage("Cek ID duplikat atau stok awal melebihi batas.");
+                return;
+            }
+            if (!EditorValues.validPrice(d.mode, d.buy, d.sell)) {
+                p.sendMessage("Harga aktif wajib positif. Pada BUY_SELL harga BUY harus ≥ SELL.");
+                return;
+            }
+            run(p, "shop additem " + d.shop.id() + " " + d.id + " " + d.type.name() + " " + d.slot
+                    + " " + d.mode + " " + d.buy.toPlainString() + " " + d.sell.toPlainString()
+                    + " " + d.initial + " " + d.max);
+        });
+        m.button(49, Material.ARROW, "Batal", () -> shop(p, d.shop.id(), 0));
+        p.openInventory(m.inventory);
+    }
+
     private void edit(Player p, String shop, ShopListing item) {
-        Menu menu = new Menu("Item • " + item.id());
+        Menu m = new Menu("Item • " + item.id());
         String key = shop + " " + item.id();
-        menu.button(20, Material.GOLD_INGOT, "BUY • " + item.buyPrice(),
-                () -> suggest(p, "shop price " + key + " buy", "harga"));
-        menu.button(21, Material.IRON_INGOT, "SELL • " + item.sellPrice(),
-                () -> suggest(p, "shop price " + key + " sell", "harga"));
-        menu.button(22, Material.BARREL, "Stok", () -> suggest(p, "shop stock " + key, "set/add/remove jumlah"));
-        menu.button(23, Material.CHEST, "Maks • " + item.maxStock(),
-                () -> suggest(p, "shop maxstock " + key, "batas stok"));
-        menu.button(24, Material.LEVER, "Mode • " + item.mode(),
-                () -> suggest(p, "shop mode " + key, "BUY/SELL/BUY_SELL"));
-        menu.button(30, Material.HOPPER, "Slot • " + item.slot(), () -> suggest(p, "shop slot " + key, "slot"));
-        menu.button(32, Material.BARRIER, "Hapus", () -> confirm(p, "Hapus " + key, "shop removeitem " + key + " CONFIRM"));
-        menu.button(49, Material.ARROW, "Kembali", () -> shop(p, shop, 0));
-        p.openInventory(menu.inventory);
+        Runnable back = () -> edit(p, shop, item);
+        int stock = plugin.currentStock(shop, item.id());
+        BigDecimal buy = BigDecimal.valueOf(item.buyPrice()), sell = BigDecimal.valueOf(item.sellPrice());
+        m.button(13, item.material(), item.id() + " • " + item.mode(), () -> {});
+        for (boolean buying : new boolean[]{true, false}) {
+            String side = buying ? "buy" : "sell";
+            BigDecimal price = buying ? buy : sell;
+            m.button(buying ? 19 : 20, buying ? Material.GOLD_INGOT : Material.IRON_INGOT,
+                    side + " • " + price, () -> number(p, side, price, MAX.max(price), true, n -> {
+                        if (!EditorValues.validPrice(item.mode().name(), buying ? n : buy, buying ? sell : n)) {
+                            p.sendMessage("Harga aktif harus positif dan BUY ≥ SELL pada mode dua arah.");
+                            return;
+                        }
+                        run(p, "shop price " + key + " " + side + " " + n.toPlainString());
+                    }, back));
+        }
+        m.button(22, Material.BARREL, "Stok • " + stock, () ->
+                number(p, "Stok", BigDecimal.valueOf(stock), BigDecimal.valueOf(item.maxStock()), false, n -> {
+                    if (stock != plugin.currentStock(shop, item.id())) {
+                        p.sendMessage("Stok berubah. Periksa ulang sebelum menyimpan.");
+                        back.run();
+                    } else run(p, "shop stock " + key + " set " + n.toPlainString());
+                }, back));
+        m.button(23, Material.CHEST, "Maks • " + item.maxStock(), () ->
+                number(p, "Maks", BigDecimal.valueOf(item.maxStock()), MAX, false, n -> {
+                    if (n.intValueExact() < Math.max(item.initialStock(), plugin.currentStock(shop, item.id())))
+                        p.sendMessage("Batas di bawah stok awal atau stok saat ini.");
+                    else run(p, "shop maxstock " + key + " " + n);
+                }, back));
+        m.button(24, Material.BUNDLE, "Awal • " + item.initialStock(), () ->
+                number(p, "Awal", BigDecimal.valueOf(item.initialStock()), BigDecimal.valueOf(item.maxStock()),
+                        false, n -> run(p, "shop initialstock " + key + " " + n), back));
+        int index = 28;
+        for (String mode : List.of("BUY", "SELL", "BUY_SELL")) {
+            m.button(index++, item.mode().name().equals(mode) ? Material.LIME_DYE : Material.GRAY_DYE, mode, () -> {
+                if (!EditorValues.validPrice(mode, buy, sell)) p.sendMessage("Atur harga aktif terlebih dahulu.");
+                else confirm(p, mode, "shop mode " + key + " " + mode);
+            });
+        }
+        m.button(32, Material.HOPPER, "Pindah slot • " + item.slot(), () ->
+                slots(p, plugin.findRuntimeShop(shop).orElseThrow(),
+                        slot -> confirm(p, "Slot " + slot, "shop slot " + key + " " + slot), back));
+        m.button(34, Material.BARRIER, "Hapus", () -> confirm(p, "Hapus " + key, "shop removeitem " + key + " CONFIRM"));
+        m.button(49, Material.ARROW, "Kembali", () -> shop(p, shop, 0));
+        p.openInventory(m.inventory);
     }
 
     public boolean select(NPCRightClickEvent event) {

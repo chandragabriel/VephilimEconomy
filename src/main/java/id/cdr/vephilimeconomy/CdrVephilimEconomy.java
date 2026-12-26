@@ -60,6 +60,7 @@ public final class CdrVephilimEconomy extends JavaPlugin {
         saveDefaultConfig();
         ensureResource("shops.yml");
         ensureResource("pricing.yml");
+        ensureResource("gui/admin.yml");
 
         safetyState = new RuntimeSafetyState(getDataFolder(), getLogger());
         safetyState.load();
@@ -178,6 +179,12 @@ public final class CdrVephilimEconomy extends JavaPlugin {
 
     private id.cdr.vephilimeconomy.shop.CategoryStore categories;
     private AdminMenus menus;
+    int currentStock(String shop, String listing) { return stockRepository.getStock(shop, listing); }
+
+    org.bukkit.inventory.ItemStack preview(Player player, Shop shop, ShopListing listing) {
+        return guiService.render(player, shop, listing);
+    }
+
     public AdminMenus menus() { return menus; }
     public id.cdr.vephilimeconomy.shop.CategoryStore categories() { return categories; }
 
