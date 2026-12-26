@@ -1,0 +1,19 @@
+# Salin sebagai pedagang.yml dan sesuaikan ID Citizens serta ID kategori.
+# Slot dimulai dari 0. Gunakan ID kategori yang sudah ada di shops/buy/.
+npc-id: 12
+display-name: "<gold>Pedagang Umum</gold>"
+type: BUY
+size: 27
+categories:
+  food:
+    slot: 10
+    icon: BREAD
+  potion:
+    slot: 12
+    icon: POTION
+  farming:
+    slot: 14
+    icon: WHEAT
+  weapon:
+    slot: 16
+    icon: IRON_SWORD

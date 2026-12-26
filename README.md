@@ -1,3 +1,23 @@
+## v1.6.0 • Satu NPC, banyak kategori
+
+Cadangkan plugin sebelum upgrade. Pasang satu JAR v1.6.0 saat server mati. NPC Citizens dan kategori harus sudah ada. Dua contoh nonaktif tersedia di plugins/CdrVephilimEconomy/npcs/ setelah startup.
+
+### Panel hosting
+
+- Salin pedagang.yml.example menjadi pedagang.yml atau pengepul.yml.example menjadi pengepul.yml. Ubah npc-id, type, display-name, size dan categories. Hanya file berakhiran .yml yang dibaca. Satu file per ID Citizens.
+- Kunci kategori sama persis dengan ID di shops/. Kategori tetap harus aktif, sesuai mode dan jam buka. Atur npc-id: -1 di file kategori jika seluruh binding dikelola lewat npcs/. ID kategori yang sama dapat dipakai oleh beberapa NPC. Stok, kuota dan harga tetap milik kategori.
+- Slot dihitung dari nol, unik dan lebih kecil dari size (9/18/27/36/45/54). Gunakan AUTO, material vanilla, atau ID ItemsAdder untuk ikon. Sisakan dua slot bebas di SELL untuk fitur penjualan massal.
+- Jalankan cve reload lalu cve doctor di konsol hosting. Periksa pesan jika file ditolak. Hapus referensi NPC dahulu sebelum menghapus kategori.
+- Tanpa file NPC khusus, beberapa toko BUY dengan npc-id yang sama otomatis digabung. Pengepul lama tetap menerima seluruh kategori jual. File khusus mengganti daftar kategori untuk ID tersebut, termasuk cakupan Jual Semua. Satu NPC tidak boleh merangkap BUY dan SELL. Lepas binding lama yang berbeda tipe sebelum mengubah tipe. Hapus file khusus dan reload untuk kembali ke binding lama.
+
+### Dalam game
+
+/cve admin → Multi NPC → klik kanan NPC → pilih BUY atau SELL saat daftar kosong → klik kategori → pilih posisi. Klik lagi untuk mengubah ikon atau melepas kategori. Atur ukuran dan nama, simpan lalu konfirmasi. Daftar khusus bersifat tetap sehingga kategori baru perlu ditambahkan sendiri. File baru disimpan sebagai npcs/npc-<id>.yml.
+
+Jika hanya satu kategori yang buka, produk langsung tampil. Tombol panah kembali ada di slot kosong terakhir jika diperlukan. Pada toko yang seluruh slotnya berisi produk, tekan Q di atas slot toko. Pada SELL dengan satu kategori, kembali ke menu untuk membuka Jual Semua atau memilih barang.
+
+Uji di staging dengan dua NPC berjauhan yang memakai kategori sama. Cek stok dan kuota bersama, pindah NPC setelah menu terbuka, pembatasan SELL per NPC, klik kembali, tutup toko, dan reload dengan slot duplikat. Panduan versi lama berikut berlaku untuk fitur lainnya.
+
 ## v1.5.0 • Pedagang dan Pengepul
 
 Panduan versi ini menggantikan petunjuk lama tentang lokasi kategori dan binding NPC. Versi sebelumnya tetap didokumentasikan di bawah.

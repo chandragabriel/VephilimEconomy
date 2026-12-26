@@ -72,6 +72,8 @@ public final class CdrVephilimEconomy extends JavaPlugin {
             return;
         }
         ensureResource("gui/admin.yml");
+        ensureResource("npcs/pedagang.yml.example");
+        ensureResource("npcs/pengepul.yml.example");
         ensureResource("gui/buy.yml");
         ensureResource("gui/sell.yml");
         ensureResource("gui/sell-categories.yml");

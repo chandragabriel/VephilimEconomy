@@ -1,0 +1,15 @@
+# SELL hanya menerima produk SELL atau BUY_SELL. Sisakan dua slot kosong.
+npc-id: 15
+display-name: "<gold>Pengepul Desa</gold>"
+type: SELL
+size: 27
+categories:
+  ore:
+    slot: 11
+    icon: IRON_INGOT
+  farmer:
+    slot: 13
+    icon: WHEAT
+  fisherman:
+    slot: 15
+    icon: COD
