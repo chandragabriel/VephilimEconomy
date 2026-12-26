@@ -103,7 +103,13 @@ public final class ShopGuiService {
         meta.getPersistentDataContainer().set(buyQuoteKey, PersistentDataType.DOUBLE, buyPrice);
         meta.getPersistentDataContainer().set(sellQuoteKey, PersistentDataType.DOUBLE, sellPrice);
 
-        lore.add(miniMessage.deserialize("<gray>Stok pedagang: <white>" + stock + "</white>/<white>"
+        if (shop.hours().dailyLimit() > 0) {
+            int left = stocks.remaining(shop, player.getUniqueId(), java.time.LocalDate.now(id.cdr.vephilimeconomy.shop.TradingHours.ZONE));
+            lore.add(Component.text("Sisa kuota toko hari ini: " + left + " item"));
+        }
+        if (shop.hours().start() != shop.hours().end()) lore.add(Component.text("Jam buka: " + shop.hours().label()));
+        if (listing.supply().unlimited()) lore.add(Component.text("Stok tanpa batas"));
+        else lore.add(miniMessage.deserialize("<gray>Stok pedagang: <white>" + stock + "</white>/<white>"
                 + listing.maxStock() + "</white></gray>"));
         lore.add(miniMessage.deserialize("<gray>Saldo kamu: <gold>"
                 + escapeMini(economy.format(economy.balance(player))) + "</gold></gray>"));
@@ -121,7 +127,7 @@ public final class ShopGuiService {
             String label = buyQuote != null && buyQuote.dynamic() ? "Harga beli dinamis" : "Harga beli";
             lore.add(miniMessage.deserialize("<green>" + label + ": <gold>"
                     + escapeMini(economy.format(buyPrice)) + "</gold></green>"));
-            if (stock <= 0) {
+            if (!listing.supply().unlimited() && stock <= 0) {
                 lore.add(miniMessage.deserialize("<red><bold>STOK HABIS</bold></red>"));
             } else {
                 lore.add(miniMessage.deserialize("<dark_gray>Kiri: beli 1 • Shift+kiri: beli "
@@ -136,7 +142,7 @@ public final class ShopGuiService {
             String label = sellQuote != null && sellQuote.dynamic() ? "Harga jual dinamis" : "Harga jual";
             lore.add(miniMessage.deserialize("<aqua>" + label + ": <gold>"
                     + escapeMini(economy.format(sellPrice)) + "</gold></aqua>"));
-            if (stock >= listing.maxStock()) {
+            if (!listing.supply().unlimited() && stock >= listing.maxStock()) {
                 lore.add(miniMessage.deserialize("<yellow><bold>STOK PEDAGANG PENUH</bold></yellow>"));
             } else {
                 lore.add(miniMessage.deserialize("<dark_gray>Kanan: jual 1 • Shift+kanan: jual "

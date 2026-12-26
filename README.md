@@ -1,3 +1,14 @@
+## v1.4.0 • Jadwal, kuota, pasokan dan harga
+
+Gunakan /cve admin dengan izin admin penuh. Lakukan backup saat server mati sebelum upgrade. Default toko lama tetap buka 24 jam tanpa kuota dan memakai stok terbatas tanpa restock.
+
+- Kategori → Pengaturan toko → Jam dan kuota. Masukkan HHMM dalam WIB (contoh 2200 hingga 0200). Jam akhir tidak termasuk. Jam yang sama berarti 24 jam. Kuota menghitung unit BUY dan SELL bersama untuk tiap UUID per toko termasuk shift-click, reset pukul 00.00 WIB. Nilai 0 menonaktifkan pencatatan kuota. Menu yang terlanjur terbuka tetap diperiksa saat transaksi.
+- Kategori → item → Restock. Interval 0 berarti mati. Jumlah 0 mengisi sampai maksimum. Hanya listing BUY dan BUY_SELL pada toko aktif yang diisi. Jadwal tetap berjalan di luar jam buka, dicek tiap 10 detik dan berhenti selama safety stop. Setelah downtime hanya satu pengisian tertunda. Mode tanpa batas membekukan stok tersimpan untuk kedua arah transaksi. Kuota dan pembayaran tetap berlaku. Hindari SELL tanpa batas jika sumber barang tidak terkendali.
+- Kategori → item → Harga dinamis. Aktifkan sakelar global dan sakelar item. Sakelar global memengaruhi semua kebijakan. Atur target rasio 0.05–0.95, sensitivitas 0–5, pengali minimum dan maksimum >0 sampai 10. Nilai desimal lewat Angka khusus. Simpan satu perubahan per konfirmasi. Harga tetap mengikuti stabilisasi pasar yang sudah ada. Stok beku tidak memberikan sinyal perubahan stok.
+- Di shops/<id>.yml, open-minute dan close-minute adalah menit sejak tengah malam (0–1439). daily-limit berada di tingkat toko. unlimited, restock-minutes dan restock-amount berada di tiap listing. Harga dinamis tetap di settings/pricing.yml. Kuota dan timer disimpan di data/stock.yml. Jangan menghapus snapshot atau penanda stok.
+
+Uji staging: coba shift-click di atas sisa kuota, toko lintas tengah malam, restart sebelum jadwal restock, transaksi dua arah saat stok tanpa batas, dan harga sebelum/sesudah cooldown. Periksa saldo, item, audit, sisa kuota dan stok. Lanjutkan tes v1.3 berikut.
+
 ## v1.3.0 • ItemsAdder dan editor tampilan
 
 Versi ini mencakup v1.1 dan v1.2. Cadangkan folder plugin lengkap ketika server mati. Uji pada salinan server dengan provider ekonomi terpisah sebelum produksi. Ikuti catatan migrasi v1.2 di bawah jika masih memakai lokasi stok lama.

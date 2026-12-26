@@ -11,11 +11,12 @@ public record ShopListing(
         double sellPrice,
         int initialStock,
         int maxStock,
-        ItemSource source
+        ItemSource source,
+        Supply supply
 ) {
     public ShopListing(String id, Material material, int slot, ListingMode mode, double buyPrice,
                        double sellPrice, int initialStock, int maxStock) {
-        this(id, material, slot, mode, buyPrice, sellPrice, initialStock, maxStock, ItemSource.PLAIN);
+        this(id, material, slot, mode, buyPrice, sellPrice, initialStock, maxStock, ItemSource.PLAIN, Supply.DEFAULT);
     }
 
     public org.bukkit.inventory.ItemStack template() { return source.resolve(material); }

@@ -217,6 +217,7 @@ public final class AdminMenus implements Listener {
                 keyboard(p, "Nama", "", "abcdefghijklmnopqrstuvwxyz0123456789_- ", 40,
                         name -> confirm(p, name, "shop name " + id + " " + name), () -> settings(p, s)));
         m.button(21, Material.COMPASS, "Pilih dari daftar NPC", () -> npcs(p, id, 0));
+        m.button(20, Material.CLOCK, "Jam dan kuota • " + s.hours().label(), () -> hours(p, s));
         m.button(22, Material.PAINTING, "Tampilan toko", () -> style(p, s));
         m.button(23, Material.PAPER, "Detail dan stok", () -> run(p, "shop info " + id));
         m.button(25, Material.BARRIER, "Hapus toko", () -> confirm(p, "Hapus " + id, "shop delete " + id + " CONFIRM"));
@@ -491,8 +492,108 @@ public final class AdminMenus implements Listener {
         m.button(32, Material.HOPPER, "Pindah slot • " + item.slot(), () ->
                 slots(p, plugin.findRuntimeShop(shop).orElseThrow(),
                         slot -> confirm(p, "Slot " + slot, "shop slot " + key + " " + slot), back));
+        m.button(38, Material.CLOCK, "Restock dan stok tanpa batas", () -> supply(p, shop, item));
+        m.button(42, Material.GOLD_BLOCK, "Harga dinamis", () -> pricing(p, shop, item));
         m.button(34, Material.BARRIER, "Hapus", () -> confirm(p, "Hapus " + key, "shop removeitem " + key + " CONFIRM"));
         m.button(49, Material.ARROW, "Kembali", () -> shop(p, shop, 0));
+        p.openInventory(m.inventory);
+    }
+
+    private void apply(Player p, String title,
+                       java.util.function.Supplier<id.cdr.vephilimeconomy.admin.ShopAdminService.Result> action) {
+        Menu m = new Menu("Konfirmasi perubahan");
+        m.button(21, Material.LIME_CONCRETE, title, () -> {
+            p.closeInventory();
+            if (!p.hasPermission(ADMIN)) return;
+            var result = action.get();
+            p.sendMessage((result.success() ? "§a" : "§c") + result.message());
+        });
+        m.button(23, Material.RED_CONCRETE, "Batal", () -> open(p));
+        p.openInventory(m.inventory);
+    }
+
+    private void rule(Player p, String shop, String listing, String key, int value) {
+        String display = key.endsWith("-minute") ? java.time.LocalTime.ofSecondOfDay(value * 60L) + " WIB"
+                : String.valueOf(value);
+        apply(p, shop + " • " + key + " = " + display,
+                () -> plugin.shopAdminService().rules(p.getName(), shop, listing, key, value));
+    }
+
+    private void hours(Player p, Shop shop) {
+        Menu m = new Menu("Jam • " + shop.hours().label());
+        Runnable back = () -> hours(p, shop);
+        for (boolean start : new boolean[]{true, false}) {
+            int minute = start ? shop.hours().start() : shop.hours().end();
+            String title = start ? "Buka" : "Tutup";
+            m.button(start ? 20 : 22, start ? Material.SUNFLOWER : Material.CLOCK,
+                    title + " • " + java.time.LocalTime.ofSecondOfDay(60L * minute) + " WIB",
+                    () -> keyboard(p, title + " HHMM", "", "0123456789", 4, raw -> {
+                        int n = Integer.parseInt(raw);
+                        if (raw.length() != 4 || n / 100 > 23 || n % 100 >= 60) {
+                            p.sendMessage("Masukkan 4 digit, misalnya 0830.");
+                            return;
+                        }
+                        rule(p, shop.id(), null, start ? "open-minute" : "close-minute", n / 100 * 60 + n % 100);
+                    }, back));
+        }
+        int limit = shop.hours().dailyLimit();
+        m.button(24, Material.PAPER, "Item per pemain/hari • " + limit + " (0 = bebas)",
+                () -> number(p, "Kuota", BigDecimal.valueOf(limit), MAX, false,
+                        n -> rule(p, shop.id(), null, "daily-limit", n.intValueExact()), back));
+        m.button(31, Material.BOOK, "Jam buka sama dengan jam tutup = 24 jam", () -> {});
+        m.button(49, Material.ARROW, "Kembali", () -> settings(p, shop));
+        p.openInventory(m.inventory);
+    }
+
+    private void supply(Player p, String shop, ShopListing item) {
+        var current = item.supply();
+        Runnable back = () -> supply(p, shop, item);
+        Menu m = new Menu("Pasokan • " + item.id());
+        m.button(20, Material.BEACON, current.unlimited() ? "Kembali ke stok terbatas" : "Tanpa batas BUY dan SELL",
+                () -> rule(p, shop, item.id(), "unlimited", current.unlimited() ? 0 : 1));
+        m.button(22, Material.CLOCK, "Interval menit • " + current.minutes() + " (0 = mati)",
+                () -> number(p, "Menit", BigDecimal.valueOf(current.minutes()), BigDecimal.valueOf(525600),
+                        false, n -> rule(p, shop, item.id(), "restock-minutes", n.intValueExact()), back));
+        m.button(24, Material.HOPPER, "Tambah • " + current.amount() + " (0 = isi penuh)",
+                () -> number(p, "Jumlah", BigDecimal.valueOf(current.amount()), MAX, false,
+                        n -> rule(p, shop, item.id(), "restock-amount", n.intValueExact()), back));
+        m.button(49, Material.ARROW, "Kembali", () -> edit(p, shop, item));
+        p.openInventory(m.inventory);
+    }
+
+    private void pricing(Player p, String shop, ShopListing item) {
+        String raw;
+        var config = new YamlConfiguration();
+        try {
+            raw = java.nio.file.Files.readString(plugin.getDataFolder().toPath().resolve("settings/pricing.yml"));
+            config.loadFromString(raw);
+        } catch (Exception ex) {
+            p.sendMessage("Gagal membuka pricing.yml: " + ex.getMessage());
+            return;
+        }
+        String path = "shops." + shop + "." + item.id() + ".";
+        Menu m = new Menu("Harga dinamis • " + item.id());
+        for (boolean global : new boolean[]{true, false}) {
+            boolean active = config.getBoolean(global ? "enabled" : path + "enabled", false);
+            String label = global ? "SEMUA TOKO" : item.id();
+            m.button(global ? 12 : 14, active ? Material.LIME_DYE : Material.GRAY_DYE,
+                    label + (active ? " • ON" : " • OFF"), () ->
+                            apply(p, (active ? "Matikan " : "Aktifkan ") + label, () ->
+                                plugin.shopAdminService().pricing(p.getName(), shop, item.id(),
+                                        global ? "global" : "enabled", active ? 0 : 1, raw)));
+        }
+        String[] keys = {"target-stock-ratio", "sensitivity", "min-multiplier", "max-multiplier"};
+        double[] defaults = {0.5, 0.5, 0.75, 1.5};
+        for (int i = 0; i < keys.length; i++) {
+            String key = keys[i];
+            var value = BigDecimal.valueOf(config.getDouble(path + key, defaults[i]));
+            var max = BigDecimal.valueOf(i == 0 ? 0.95 : i == 1 ? 5 : 10);
+            m.button(28 + i * 2, Material.GOLD_INGOT, key + " • " + value,
+                    () -> number(p, key, value, max, true, n -> apply(p, key + " = " + n, () ->
+                        plugin.shopAdminService().pricing(p.getName(), shop, item.id(), key, n.doubleValue(), raw)),
+                        () -> pricing(p, shop, item)));
+        }
+        m.button(49, Material.ARROW, "Kembali", () -> edit(p, shop, item));
         p.openInventory(m.inventory);
     }
 

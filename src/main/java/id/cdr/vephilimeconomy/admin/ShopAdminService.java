@@ -213,6 +213,59 @@ public final class ShopAdminService {
                 yaml -> requireShop(yaml, id).set("manager", value));
     }
 
+    public Result rules(String actor, String shop, String item, String key, int value) {
+        if (value < 0) return Result.fail("Nilai tidak boleh negatif");
+        boolean scope = item == null;
+        if (!(scope ? java.util.Set.of("daily-limit", "open-minute", "close-minute")
+                : java.util.Set.of("unlimited", "restock-minutes", "restock-amount")).contains(key))
+            return Result.fail("Pengaturan tidak valid");
+        return mutate(actor, "TRADE_RULE", shop + "/" + item + " " + key + "=" + value, yaml -> {
+            ConfigurationSection section = scope ? requireShop(yaml, shop) : requireListing(yaml, shop, item);
+            if (key.equals("unlimited")) section.set(key, value == 1);
+            else section.set(key, value);
+        });
+    }
+
+    public synchronized Result pricing(String actor, String shop, String item, String key,
+                                       double value, String expected) {
+        if (mutationJournal.isBlocked() || plugin.isEconomySafetyStopped())
+            return Result.fail("Periksa safety dan recovery dahulu.");
+        if (!java.util.Set.of("global", "enabled", "target-stock-ratio", "sensitivity",
+                "min-multiplier", "max-multiplier").contains(key) || !Double.isFinite(value))
+            return Result.fail("Parameter pricing tidak valid");
+        File file = new File(plugin.getDataFolder(), "settings/pricing.yml");
+        File temp = new File(file.getParentFile(), "pricing.yml.tmp");
+        String path = key.equals("global") ? "enabled" : "shops." + shop + "." + item + "." + key;
+        String detail = path + "=" + value;
+        try {
+            plugin.categories().requireSynced();
+            if (!Files.readString(file.toPath()).equals(expected)) return Result.fail("File berubah. Buka ulang menu.");
+            YamlConfiguration yaml = loadStrict(file);
+            if (key.equals("global") || key.equals("enabled")) yaml.set(path, value == 1);
+            else yaml.set(path, value);
+            audit.record(actor, "PRICING_REQUEST", detail);
+            yaml.save(temp);
+            loadStrict(temp);
+            plugin.categories().backup();
+            moveReplace(temp, file);
+            var result = plugin.reloadRuntime();
+            if (!result.success()) {
+                Files.writeString(temp.toPath(), expected);
+                moveReplace(temp, file);
+                tryRecordFailure(actor, "PRICING_REJECTED", detail);
+                return Result.fail(result.message());
+            }
+            try {
+                audit.record(actor, "PRICING_SUCCESS", detail);
+            } catch (IOException ex) {
+                return Result.ok("Harga diterapkan, audit akhir gagal: " + ex.getMessage());
+            }
+            return Result.ok("Kebijakan harga disimpan.");
+        } catch (IOException ex) {
+            return Result.fail("Periksa settings/pricing.yml dan backup: " + ex.getMessage());
+        }
+    }
+
     public Result style(String actor, String rawShopId, String key, String value) {
         String id = normalizeOrNull(rawShopId, "shop");
         if (id == null || !java.util.Set.of("icon", "decoration", "theme", "pattern").contains(key))

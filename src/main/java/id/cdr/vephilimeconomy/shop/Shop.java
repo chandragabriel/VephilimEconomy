@@ -5,6 +5,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class Shop {
+    private final TradingHours hours;
+    public TradingHours hours() { return hours; }
     private final ShopStyle style;
     public ShopStyle style() { return style; }
     private final String id;
@@ -23,6 +25,12 @@ public final class Shop {
 
     public Shop(String id, String displayName, int npcId, int size, boolean enabled, String manager,
                 Map<String, ShopListing> listings, ShopStyle style) {
+        this(id, displayName, npcId, size, enabled, manager, listings, style, TradingHours.ALWAYS);
+    }
+
+    public Shop(String id, String displayName, int npcId, int size, boolean enabled, String manager,
+                Map<String, ShopListing> listings, ShopStyle style, TradingHours hours) {
+        this.hours = hours;
         this.style = style;
         this.id = id;
         this.displayName = displayName;
