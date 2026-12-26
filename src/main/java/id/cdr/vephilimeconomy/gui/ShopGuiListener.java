@@ -100,7 +100,13 @@ public final class ShopGuiListener implements Listener {
             return;
         }
 
-        if (listing.template() == null) {
+        if (!shop.hours().open(java.time.Instant.now())) {
+            player.sendMessage("Toko tutup. Jam buka " + shop.hours().label());
+            player.closeInventory();
+            return;
+        }
+        if (event.getCurrentItem() != null && event.getCurrentItem().getType() == Material.BARRIER
+                && listing.template() == null) {
             player.sendMessage("Item tidak tersedia. Hubungi admin toko.");
             return;
         }
@@ -109,7 +115,7 @@ public final class ShopGuiListener implements Listener {
         if (!Double.isFinite(displayedPrice)) {
             sendConfigured(player, "messages.price-changed",
                     "<yellow>Harga pasar perlu diperbarui. Silakan klik lagi.</yellow>");
-            refreshOrClose(player, shop);
+            refreshOrClose(player, shop, holder);
             return;
         }
 
@@ -136,7 +142,7 @@ public final class ShopGuiListener implements Listener {
         }
 
         if (result.success() || result.failure() == TransactionFailure.PRICE_CHANGED) {
-            refreshOrClose(player, shop);
+            refreshOrClose(player, shop, holder);
         }
     }
 
@@ -148,9 +154,10 @@ public final class ShopGuiListener implements Listener {
         }
     }
 
-    private void refreshOrClose(Player player, Shop shop) {
+    private void refreshOrClose(Player player, Shop shop, ShopInventoryHolder original) {
         plugin.getServer().getScheduler().runTask(plugin, () -> {
-            if (player.isOnline() && isNearBoundNpc(player, shop)) {
+            if (!player.isOnline() || player.getOpenInventory().getTopInventory().getHolder() != original) return;
+            if (shop.hours().open(java.time.Instant.now()) && isNearBoundNpc(player, shop)) {
                 gui.open(player, shop);
             } else if (player.isOnline()) {
                 player.closeInventory();

@@ -107,7 +107,7 @@ public final class TransactionService {
 
             String lockKey = shop.id() + "|" + listing.id();
             ReentrantLock lock = listingLocks.computeIfAbsent(lockKey, ignored -> new ReentrantLock());
-            if (!lock.tryLock()) {
+            if (lock.isHeldByCurrentThread() || !lock.tryLock()) {
                 return reject(transactionId, player, shop, listing, type, amount,
                         TransactionFailure.BUSY, "listing transaction lock busy");
             }
@@ -141,7 +141,7 @@ public final class TransactionService {
     public void forgetPlayer(UUID playerId) {
         if (playerId != null) {
             lastTransaction.remove(playerId);
-            inFlightPlayers.remove(playerId);
+            // Only execute's finally block releases an active transaction.
         }
     }
 
