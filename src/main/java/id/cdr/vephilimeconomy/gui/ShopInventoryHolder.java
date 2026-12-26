@@ -7,9 +7,18 @@ import org.jetbrains.annotations.NotNull;
 public final class ShopInventoryHolder implements InventoryHolder {
     private final String shopId;
     private Inventory inventory;
+    final boolean selling;
+    final java.util.Map<Integer, Runnable> actions = new java.util.HashMap<>();
+    java.util.function.IntConsumer select;
+    boolean busy;
+
+    public ShopInventoryHolder(String shopId, boolean selling) {
+        this.shopId = shopId;
+        this.selling = selling;
+    }
 
     public ShopInventoryHolder(String shopId) {
-        this.shopId = shopId;
+        this(shopId, false);
     }
 
     public String shopId() {

@@ -130,6 +130,7 @@ public final class DoctorService {
         if (runtimeRegistry != null
                 && (runtimeRegistry.shopCount() != diskRegistry.shopCount()
                 || runtimeRegistry.listingCount() != diskRegistry.listingCount()
+                || runtimeRegistry.collector() != diskRegistry.collector()
                 || runtimeRegistry.activeBindingCount() != diskRegistry.activeBindingCount())) {
             checks.add(warn("runtime-vs-disk", "Konfigurasi disk berbeda dari runtime. Jalankan /cve reload bila perubahan memang ingin diterapkan."));
         } else {
@@ -142,6 +143,8 @@ public final class DoctorService {
             checks.add(fail("npc-bindings", "Shop registry runtime belum siap."));
             return;
         }
+        if (runtimeRegistry.collector() < 0 && runtimeRegistry.all().stream().anyMatch(s -> s.enabled() && s.sells()))
+            checks.add(warn("collector", "Pengepul belum dibind. Gunakan /cve collector <npc-id>."));
         if (runtimeRegistry.activeBindingCount() == 0) {
             checks.add(warn("npc-bindings", "Tidak ada NPC shop aktif."));
             return;
@@ -151,8 +154,14 @@ public final class DoctorService {
         int missing = 0;
         int unspawned = 0;
         try {
+            if (runtimeRegistry.collector() >= 0) {
+                NPC collector = CitizensAPI.getNPCRegistry().getById(runtimeRegistry.collector());
+                if (collector == null) missing++;
+                else if (!collector.isSpawned() || collector.getEntity() == null) unspawned++;
+                else valid++;
+            }
             for (Shop shop : runtimeRegistry.all()) {
-                if (!shop.enabled() || shop.npcId() < 0) {
+                if (!shop.enabled() || !shop.buys() || shop.npcId() < 0) {
                     continue;
                 }
                 NPC npc = CitizensAPI.getNPCRegistry().getById(shop.npcId());

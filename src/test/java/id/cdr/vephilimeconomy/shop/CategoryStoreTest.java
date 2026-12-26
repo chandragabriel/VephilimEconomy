@@ -14,8 +14,8 @@ public class CategoryStoreTest {
     @Test public void migrateImportPublishAndRejectInvalidChanges() throws Exception {
         var root = temp.getRoot().toPath();
         var file = root.resolve("shops.yml");
-        var food = root.resolve("shops/food.yml");
-        var ore = root.resolve("shops/ore.yml");
+        var food = root.resolve("shops/buy/food.yml");
+        var ore = root.resolve("shops/buy/ore.yml");
         var store = new CategoryStore(root, Logger.getAnonymousLogger());
         String legacy = "meta:\n  schema: 2\nshops:\n  food:\n    enabled: false\n    npc-id: 7\n  ore:\n    enabled: false\n";
         Files.writeString(file, legacy);
@@ -42,5 +42,39 @@ public class CategoryStoreTest {
         Files.writeString(food, untouched);
         assertThrows(IOException.class, store::importFiles);
         assertEquals(good, Files.readString(file));
+    }
+
+    @Test public void flatFoldersMigrateAndConflictsAreRejected() throws Exception {
+        var root = temp.getRoot().toPath();
+        var folder = Files.createDirectory(root.resolve("shops"));
+        String shop = "shops:\n  ore:\n    enabled: false\n    npc-id: 7\n";
+        Files.writeString(root.resolve("shops.yml"), "meta:\n  schema: 2\ncollector-npc-id: 17\n" + shop);
+        Files.writeString(folder.resolve("ore.yml"), shop);
+        var store = new CategoryStore(root, Logger.getAnonymousLogger());
+        store.initialize();
+        store.initialize();
+        assertEquals(shop, Files.readString(folder.resolve("buy/ore.yml")));
+        assertTrue(Files.isDirectory(folder.resolve("sell")));
+        Files.writeString(folder.resolve("sell/ore.yml"), shop);
+        assertThrows(IOException.class, store::importFiles);
+        assertTrue(Files.readString(root.resolve("shops.yml")).contains("collector-npc-id: 17"));
+    }
+
+    @Test public void sellOnlyMovesOnceAndMixedKeepsOneFile() throws Exception {
+        var root = temp.getRoot().toPath();
+        var folder = Files.createDirectory(root.resolve("shops"));
+        String ore = "  ore:\n    listings:\n      iron:\n        mode: SELL\n";
+        String food = "  food:\n    listings:\n      apple:\n        mode: BUY_SELL\n";
+        Files.writeString(root.resolve("shops.yml"), "meta:\n  schema: 2\nshops:\n" + ore + food);
+        Files.writeString(folder.resolve("ore.yml"), "shops:\n" + ore);
+        Files.writeString(folder.resolve("food.yml"), "shops:\n" + food);
+        var store = new CategoryStore(root, Logger.getAnonymousLogger());
+        store.initialize();
+        store.initialize();
+        assertTrue(Files.isRegularFile(folder.resolve("sell/ore.yml")));
+        assertTrue(Files.isRegularFile(folder.resolve("buy/food.yml")));
+        assertFalse(Files.exists(folder.resolve("sell/food.yml")));
+        assertFalse(Files.exists(folder.resolve("ore.yml")));
+        store.requireSynced();
     }
 }

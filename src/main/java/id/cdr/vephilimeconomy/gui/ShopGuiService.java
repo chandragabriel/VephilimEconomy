@@ -27,11 +27,28 @@ public final class ShopGuiService {
     private final DynamicPricingService pricing;
     private final MiniMessage miniMessage = MiniMessage.miniMessage();
     private final int bulkAmount;
+    private final String buyTitle, sellTitle;
+    private CollectorMenu collector;
+    void collector(CollectorMenu menu) { this.collector = menu; }
+    public void collect(Player player) { collector.categories(player, 0); }
+
+    int capacity(Shop s, ShopListing item) {
+        return item.supply().unlimited() ? Integer.MAX_VALUE : item.maxStock() - stocks.getStock(s.id(), item.id());
+    }
+    int remaining(Player player, Shop s) {
+        return stocks.remaining(s, player.getUniqueId(), java.time.LocalDate.now(id.cdr.vephilimeconomy.shop.TradingHours.ZONE));
+    }
+    double offer(Shop s, ShopListing item) {
+        return pricing == null ? item.sellPrice() : pricing.quote(s, item, stocks.getStock(s.id(), item.id()),
+                TransactionType.SELL).effectivePrice();
+    }
     private final NamespacedKey buyQuoteKey;
     private final NamespacedKey sellQuoteKey;
 
     public ShopGuiService(JavaPlugin plugin, StockRepository stocks, EconomyBridge economy,
                           DynamicPricingService pricing, int bulkAmount) {
+        buyTitle = title(plugin, "buy");
+        sellTitle = title(plugin, "sell");
         this.stocks = stocks;
         this.economy = economy;
         this.pricing = pricing;
@@ -40,9 +57,17 @@ public final class ShopGuiService {
         this.sellQuoteKey = new NamespacedKey(plugin, "sell_quote");
     }
 
-    public void open(Player player, Shop shop) {
-        ShopInventoryHolder holder = new ShopInventoryHolder(shop.id());
+    private static String title(JavaPlugin plugin, String side) {
+        var file = new java.io.File(plugin.getDataFolder(), "gui/" + side + ".yml");
+        return file.isFile() ? org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file).getString("title-prefix", "") : "";
+    }
+
+    public void open(Player player, Shop shop) { open(player, shop, false); }
+
+    void open(Player player, Shop shop, boolean selling) {
+        ShopInventoryHolder holder = new ShopInventoryHolder(shop.id(), selling);
         Component title = shop.style().title(shop);
+        if (shop.style().theme().equals("none")) title = Component.text(selling ? sellTitle : buyTitle).append(title);
         Inventory inventory = Bukkit.createInventory(holder, shop.size(), title);
         holder.attach(inventory);
 
@@ -77,8 +102,12 @@ public final class ShopGuiService {
     public void populate(Player player, Shop shop, Inventory inventory) {
         if (!shop.listings().isEmpty()) {
             ViewData data = viewData(player, shop);
-            for (ShopListing listing : shop.listings().values())
-                inventory.setItem(listing.slot(), render(shop, listing, data));
+            for (ShopListing listing : shop.listings().values()) {
+                if (inventory.getHolder() instanceof ShopInventoryHolder view) {
+                    if (!allowed(view.selling, listing.mode())) continue;
+                    inventory.setItem(listing.slot(), render(shop, listing, data, !view.selling, view.selling));
+                } else inventory.setItem(listing.slot(), render(shop, listing, data));
+            }
         }
         shop.style().decorate(inventory);
     }
@@ -98,6 +127,14 @@ public final class ShopGuiService {
     }
 
     ItemStack render(Shop shop, ShopListing listing, ViewData data) {
+        return render(shop, listing, data, listing.mode().canBuy(), listing.mode().canSell());
+    }
+
+    static boolean allowed(boolean selling, id.cdr.vephilimeconomy.shop.ListingMode mode) {
+        return selling ? mode.canSell() : mode.canBuy();
+    }
+
+    private ItemStack render(Shop shop, ShopListing listing, ViewData data, boolean buy, boolean sell) {
         ItemStack stack = listing.template();
         if (stack == null) {
             ItemStack missing = new ItemStack(org.bukkit.Material.BARRIER);
@@ -110,17 +147,17 @@ public final class ShopGuiService {
         List<Component> lore = new ArrayList<>();
         if (meta.hasLore()) lore.addAll(meta.lore());
         int stock = stocks.getStock(shop.id(), listing.id());
-        DynamicPricingService.PriceQuote buyQuote = pricing == null
+        DynamicPricingService.PriceQuote buyQuote = !buy || pricing == null
                 ? null
                 : pricing.quote(shop, listing, stock, TransactionType.BUY);
-        DynamicPricingService.PriceQuote sellQuote = pricing == null
+        DynamicPricingService.PriceQuote sellQuote = !sell || pricing == null
                 ? null
                 : pricing.quote(shop, listing, stock, TransactionType.SELL);
         double buyPrice = buyQuote == null ? listing.buyPrice() : buyQuote.effectivePrice();
         double sellPrice = sellQuote == null ? listing.sellPrice() : sellQuote.effectivePrice();
 
-        meta.getPersistentDataContainer().set(buyQuoteKey, PersistentDataType.DOUBLE, buyPrice);
-        meta.getPersistentDataContainer().set(sellQuoteKey, PersistentDataType.DOUBLE, sellPrice);
+        if (buy) meta.getPersistentDataContainer().set(buyQuoteKey, PersistentDataType.DOUBLE, buyPrice);
+        if (sell) meta.getPersistentDataContainer().set(sellQuoteKey, PersistentDataType.DOUBLE, sellPrice);
 
         if (shop.hours().dailyLimit() > 0) {
             int left = data.left();
@@ -132,7 +169,7 @@ public final class ShopGuiService {
                 + listing.maxStock() + "</white></gray>"));
         lore.add(data.balance());
 
-        DynamicPricingService.PriceQuote marketQuote = listing.mode().canBuy() ? buyQuote : sellQuote;
+        DynamicPricingService.PriceQuote marketQuote = buy ? buyQuote : sellQuote;
         if (marketQuote != null && marketQuote.dynamic()) {
             long percent = Math.round((marketQuote.multiplier() - 1.0D) * 100.0D);
             String sign = percent > 0 ? "+" : "";
@@ -141,7 +178,7 @@ public final class ShopGuiService {
         }
         lore.add(Component.empty());
 
-        if (listing.mode().canBuy()) {
+        if (buy) {
             String label = buyQuote != null && buyQuote.dynamic() ? "Harga beli dinamis" : "Harga beli";
             lore.add(miniMessage.deserialize("<green>" + label + ": <gold>"
                     + escapeMini(economy.format(buyPrice)) + "</gold></green>"));
@@ -153,8 +190,8 @@ public final class ShopGuiService {
             }
         }
 
-        if (listing.mode().canSell()) {
-            if (listing.mode().canBuy()) {
+        if (sell) {
+            if (buy) {
                 lore.add(Component.empty());
             }
             String label = sellQuote != null && sellQuote.dynamic() ? "Harga jual dinamis" : "Harga jual";

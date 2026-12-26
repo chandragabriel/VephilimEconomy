@@ -58,16 +58,42 @@ public final class CategoryStore {
     }
 
     private List<Path> categories() throws IOException {
-        if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS))
-            throw new IOException("Folder shops tidak tersedia");
-        try (var stream = Files.list(folder)) {
-            return stream.filter(p -> p.toString().endsWith(".yml")).sorted().toList();
+        List<Path> files = new ArrayList<>();
+        for (Path dir : List.of(folder, folder.resolve("buy"), folder.resolve("sell"))) {
+            if (!dir.equals(folder) && Files.notExists(dir)) continue;
+            if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Folder tidak valid: " + dir);
+            try (var stream = Files.list(dir)) {
+                stream.filter(p -> p.toString().endsWith(".yml")).sorted().forEach(files::add);
+            }
+        }
+        return files;
+    }
+
+    private Path target(String id, YamlConfiguration yaml) {
+        var listings = yaml.getConfigurationSection("shops." + id + ".listings");
+        boolean sell = listings != null && !listings.getKeys(false).isEmpty()
+                && listings.getKeys(false).stream().allMatch(k -> "SELL".equalsIgnoreCase(listings.getString(k + ".mode")));
+        return folder.resolve(sell ? "sell" : "buy").resolve(id + ".yml");
+    }
+
+    private void migrateFolders() throws IOException {
+        var files = categories();
+        if (files.stream().anyMatch(p -> p.getParent().equals(folder))) backup();
+        Files.createDirectories(folder.resolve("buy"));
+        Files.createDirectories(folder.resolve("sell"));
+        for (Path path : files) {
+            if (!path.getParent().equals(folder)) continue;
+            var yaml = read(path);
+            String id = split(yaml).keySet().iterator().next();
+            Path dest = target(id, yaml);
+            if (Files.exists(dest)) throw new IOException("Kategori duplikat: " + id);
+            Files.move(path, dest, StandardCopyOption.ATOMIC_MOVE);
         }
     }
 
     public Path backup() throws IOException {
         Path dir = Files.createTempDirectory(Files.createDirectories(root.resolve("backups")), "shop-");
-        for (String name : List.of("shops.yml", "settings/pricing.yml", "config.yml", "gui/admin.yml",
+        for (String name : List.of("shops.yml", "settings/pricing.yml", "config.yml", "gui/admin.yml", "gui/buy.yml", "gui/sell.yml", "gui/sell-categories.yml",
                 "messages/player.yml", "data/stock.yml", "data/stock.yml.bak", "data/stock.yml.initialized",
                 ".layout-v2", "data/.layout-v2")) {
             Path file = root.resolve(name);
@@ -78,7 +104,11 @@ public final class CategoryStore {
         }
         if (Files.exists(folder)) {
             Files.createDirectory(dir.resolve("shops"));
-            for (Path file : categories()) Files.copy(file, dir.resolve("shops").resolve(file.getFileName()));
+            for (Path file : categories()) {
+                Path dest = dir.resolve(root.relativize(file));
+                Files.createDirectories(dest.getParent());
+                Files.copy(file, dest);
+            }
         }
         return dir;
     }
@@ -103,6 +133,7 @@ public final class CategoryStore {
             // A stale category must never overwrite the pending snapshot.
             requireSynced();
         } else importFiles();
+        migrateFolders();
     }
 
     private YamlConfiguration merge() throws IOException {
@@ -116,6 +147,7 @@ public final class CategoryStore {
             if (keys.size() != 1 || !path.getFileName().toString().equals(keys.iterator().next() + ".yml"))
                 throw new IOException("Nama file harus sesuai satu ID shop: " + path);
             String key = "shops." + keys.iterator().next();
+            if (yaml.contains(key)) throw new IOException("ID kategori duplikat: " + key);
             yaml.set(key, part.getConfigurationSection(key));
         }
         if (!old.isEmpty() && split(yaml).isEmpty()) throw new IOException("Folder shops kosong");
@@ -165,8 +197,14 @@ public final class CategoryStore {
         if (ids.size() > 1) throw new IOException("Perubahan lintas kategori ditolak");
         if (ids.isEmpty()) return;
         String id = ids.iterator().next();
-        Path file = folder.resolve(id + ".yml");
-        if (next.containsKey(id)) write(file, next.get(id));
-        else Files.delete(file);
+        Path file = categories().stream().filter(p -> p.getFileName().toString().equals(id + ".yml"))
+                .findFirst().orElse(null);
+        if (next.containsKey(id)) {
+            Path dest = target(id, read(snapshot));
+            if (file != null && !file.equals(dest)) {
+                Files.move(file, dest, StandardCopyOption.ATOMIC_MOVE);
+            }
+            write(dest, next.get(id));
+        } else if (file != null) Files.delete(file);
     }
 }
