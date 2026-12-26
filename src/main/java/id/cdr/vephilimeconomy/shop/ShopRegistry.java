@@ -188,6 +188,10 @@ public final class ShopRegistry {
             throw new IllegalArgumentException("stock bounds tidak valid untuk listing '" + listingId + "'");
         }
 
+        for (String key : java.util.List.of("itemsadder", "item-data")) {
+            if (section.contains(key) && (!section.isString(key) || section.getString(key, "").isBlank()))
+                throw new IllegalArgumentException("Sumber item kosong atau salah tipe: " + listingId + "/" + key);
+        }
         return new ShopListing(listingId, material, slot, mode, buyPrice, sellPrice, initialStock, maxStock,
                 new ItemSource(section.getString("itemsadder", ""), section.getString("item-data", "")));
     }

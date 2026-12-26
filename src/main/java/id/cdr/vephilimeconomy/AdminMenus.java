@@ -70,6 +70,11 @@ public final class AdminMenus implements Listener {
         if (menu.pick != null && event.getClickedInventory() == event.getView().getBottomInventory()) {
             ItemStack source = event.getCurrentItem();
             if (source == null || source.getType().isAir()) return;
+            if (event.getClick() == ClickType.RIGHT && event.getCursor().getType().isAir()
+                    && !source.hasItemMeta()) {
+                event.setCancelled(false);
+                return;
+            }
             ItemStack material = source.clone();
             selected = () -> menu.pick.accept(material);
         }
