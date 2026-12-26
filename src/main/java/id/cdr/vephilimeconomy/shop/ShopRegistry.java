@@ -240,7 +240,7 @@ public final class ShopRegistry {
     }
 
     public int activeBindingCount() {
-        return shopsByNpcId.size();
+        return shopsByNpcId.size() + (collector >= 0 ? 1 : 0);
     }
 
     public int listingCount() {

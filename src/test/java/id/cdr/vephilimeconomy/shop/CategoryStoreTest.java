@@ -59,4 +59,22 @@ public class CategoryStoreTest {
         assertThrows(IOException.class, store::importFiles);
         assertTrue(Files.readString(root.resolve("shops.yml")).contains("collector-npc-id: 17"));
     }
+
+    @Test public void sellOnlyMovesOnceAndMixedKeepsOneFile() throws Exception {
+        var root = temp.getRoot().toPath();
+        var folder = Files.createDirectory(root.resolve("shops"));
+        String ore = "  ore:\n    listings:\n      iron:\n        mode: SELL\n";
+        String food = "  food:\n    listings:\n      apple:\n        mode: BUY_SELL\n";
+        Files.writeString(root.resolve("shops.yml"), "meta:\n  schema: 2\nshops:\n" + ore + food);
+        Files.writeString(folder.resolve("ore.yml"), "shops:\n" + ore);
+        Files.writeString(folder.resolve("food.yml"), "shops:\n" + food);
+        var store = new CategoryStore(root, Logger.getAnonymousLogger());
+        store.initialize();
+        store.initialize();
+        assertTrue(Files.isRegularFile(folder.resolve("sell/ore.yml")));
+        assertTrue(Files.isRegularFile(folder.resolve("buy/food.yml")));
+        assertFalse(Files.exists(folder.resolve("sell/food.yml")));
+        assertFalse(Files.exists(folder.resolve("ore.yml")));
+        store.requireSynced();
+    }
 }

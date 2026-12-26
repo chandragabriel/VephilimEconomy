@@ -1,3 +1,36 @@
+## v1.5.0 • Pedagang dan Pengepul
+
+Panduan versi ini menggantikan petunjuk lama tentang lokasi kategori dan binding NPC. Versi sebelumnya tetap didokumentasikan di bawah.
+
+1. Matikan server dan cadangkan folder plugin utuh serta JAR lama. Pasang hanya CdrVephilimEconomy-1.5.0.jar. Uji pada salinan server dengan saldo Vault terpisah.
+2. Startup memindahkan kategori lama ke shops/buy/ (BUY, campuran, kosong) atau shops/sell/ (khusus SELL). File lama dicadangkan. Jangan salin ulang file yang sudah dimigrasi. Sebelum downgrade, pulihkan folder lama termasuk stok dan jurnal yang sudah direkonsiliasi.
+3. /cve admin → Bind NPC Pengepul → klik kanan Citizens dalam 30 detik → konfirmasi. Alternatif /cve collector 12 jika ID NPC benar-benar 12. Lepas dengan /cve collector -1. ID ini berlaku untuk seluruh kategori dan disimpan dalam snapshot internal shops.yml. Gunakan NPC berbeda dari NPC BUY.
+4. /cve admin → Buy Shop Manager atau Sell Shop Manager. Buat kategori, tambahkan item, pilih mode dan aktifkan toko. Untuk BUY bind satu NPC per toko. Untuk SELL dan BUY_SELL, semua kategori aktif yang sedang buka otomatis tersedia di Pengepul. NPC lama khusus SELL berhenti melayani transaksi. Sebelum bind Pengepul, seluruh penjualan pemain belum tersedia.
+5. Lewat panel hosting buat satu file per ID, misalnya shops/sell/mining.yml. Pertahankan ID unik di seluruh folder. Gunakan mining_buy dan mining_sell bila memerlukan dua stok terpisah. Untuk stok bersama gunakan satu listing BUY_SELL di shops/buy/. Mode produk menentukan arah transaksi. Jalankan /cve reload lalu /cve doctor.
+
+```yaml
+shops:
+  mining:
+    display-name: "<gold>Hasil Tambang</gold>"
+    enabled: true
+    npc-id: -1
+    size: 27
+    listings:
+      iron:
+        material: IRON_INGOT
+        slot: 13
+        mode: SELL
+        sell-price: 125
+        initial-stock: 0
+        max-stock: 512
+```
+
+Klik kiri di pedagang untuk membeli. Klik kanan di kategori Pengepul untuk menjual. Shift menambah jumlah sesuai konfigurasi. Judul dan label menu tersedia di gui/buy.yml, gui/sell.yml dan gui/sell-categories.yml. Tema ItemsAdder mempertahankan posisi judul asli.
+
+Pengepul menawarkan Jual semua dan Pilih barang dari inventory. Klik tumpukan untuk memilih secara virtual. Tidak ada penitipan item. Harga tertinggi diprioritaskan untuk template yang sama, dengan batas kuota dan kapasitas. Periksa semua halaman estimasi sebelum konfirmasi. Batch diproses berurutan dengan cooldown dan pengecekan ulang harga, jarak, jam, saldo, stok serta metadata. Tutup menu untuk menghentikan sisa antrean. Transaksi sukses sebelumnya tetap berlaku. Jika ada penolakan, buka ulang estimasi untuk sisa barang.
+
+Uji kedua arah pada produk campuran, dua pemain bersamaan, barang ItemsAdder berbeda dengan bahan dasar sama, inventory penuh, harga berubah, ESC, keluar server, menjauh dari Pengepul, kuota, dan restart. Cocokkan laporan pembayaran dengan saldo, inventory dan stok sesungguhnya sebelum produksi.
+
 ## v1.4.0 • Jadwal, kuota, pasokan dan harga
 
 Gunakan /cve admin dengan izin admin penuh. Lakukan backup saat server mati sebelum upgrade. Default toko lama tetap buka 24 jam tanpa kuota dan memakai stok terbatas tanpa restock.
