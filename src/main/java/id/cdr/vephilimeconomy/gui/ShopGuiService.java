@@ -46,11 +46,7 @@ public final class ShopGuiService {
         Inventory inventory = Bukkit.createInventory(holder, shop.size(), title);
         holder.attach(inventory);
 
-        for (ShopListing listing : shop.listings().values()) {
-            inventory.setItem(listing.slot(), render(player, shop, listing));
-        }
-
-        shop.style().decorate(inventory);
+        populate(player, shop, inventory);
         player.openInventory(inventory);
     }
 
@@ -78,7 +74,30 @@ public final class ShopGuiService {
         }
     }
 
+    public void populate(Player player, Shop shop, Inventory inventory) {
+        if (!shop.listings().isEmpty()) {
+            ViewData data = viewData(player, shop);
+            for (ShopListing listing : shop.listings().values())
+                inventory.setItem(listing.slot(), render(shop, listing, data));
+        }
+        shop.style().decorate(inventory);
+    }
+
+    record ViewData(Component balance, int left) {}
+
+    private ViewData viewData(Player player, Shop shop) {
+        int left = shop.hours().dailyLimit() == 0 ? 0 : stocks.remaining(shop, player.getUniqueId(),
+                java.time.LocalDate.now(id.cdr.vephilimeconomy.shop.TradingHours.ZONE));
+        Component balance = miniMessage.deserialize("<gray>Saldo kamu: <gold>"
+                + escapeMini(economy.format(economy.balance(player))) + "</gold></gray>");
+        return new ViewData(balance, left);
+    }
+
     public ItemStack render(Player player, Shop shop, ShopListing listing) {
+        return render(shop, listing, viewData(player, shop));
+    }
+
+    ItemStack render(Shop shop, ShopListing listing, ViewData data) {
         ItemStack stack = listing.template();
         if (stack == null) {
             ItemStack missing = new ItemStack(org.bukkit.Material.BARRIER);
@@ -104,15 +123,14 @@ public final class ShopGuiService {
         meta.getPersistentDataContainer().set(sellQuoteKey, PersistentDataType.DOUBLE, sellPrice);
 
         if (shop.hours().dailyLimit() > 0) {
-            int left = stocks.remaining(shop, player.getUniqueId(), java.time.LocalDate.now(id.cdr.vephilimeconomy.shop.TradingHours.ZONE));
+            int left = data.left();
             lore.add(Component.text("Sisa kuota toko hari ini: " + left + " item"));
         }
         if (shop.hours().start() != shop.hours().end()) lore.add(Component.text("Jam buka: " + shop.hours().label()));
         if (listing.supply().unlimited()) lore.add(Component.text("Stok tanpa batas"));
         else lore.add(miniMessage.deserialize("<gray>Stok pedagang: <white>" + stock + "</white>/<white>"
                 + listing.maxStock() + "</white></gray>"));
-        lore.add(miniMessage.deserialize("<gray>Saldo kamu: <gold>"
-                + escapeMini(economy.format(economy.balance(player))) + "</gold></gray>"));
+        lore.add(data.balance());
 
         DynamicPricingService.PriceQuote marketQuote = listing.mode().canBuy() ? buyQuote : sellQuote;
         if (marketQuote != null && marketQuote.dynamic()) {

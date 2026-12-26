@@ -302,9 +302,7 @@ public final class AdminMenus implements Listener {
 
     private void preview(Player p, Shop shop) {
         Menu m = new Menu(shop.size(), shop.style().title(shop));
-        for (ShopListing item : shop.listings().values())
-            m.inventory.setItem(item.slot(), plugin.preview(p, shop, item));
-        shop.style().decorate(m.inventory);
+        plugin.preview(p, shop, m.inventory);
         p.openInventory(m.inventory);
     }
 

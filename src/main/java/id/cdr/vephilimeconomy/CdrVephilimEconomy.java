@@ -201,8 +201,8 @@ public final class CdrVephilimEconomy extends JavaPlugin {
     private AdminMenus menus;
     int currentStock(String shop, String listing) { return stockRepository.getStock(shop, listing); }
 
-    org.bukkit.inventory.ItemStack preview(Player player, Shop shop, ShopListing listing) {
-        return guiService.render(player, shop, listing);
+    void preview(Player player, Shop shop, org.bukkit.inventory.Inventory inventory) {
+        guiService.populate(player, shop, inventory);
     }
 
     public AdminMenus menus() { return menus; }
@@ -214,6 +214,8 @@ public final class CdrVephilimEconomy extends JavaPlugin {
     }
 
     public synchronized ReloadResult reloadFromDisk(boolean hard) {
+        if (transactionService != null && transactionService.inFlightCount() != 0)
+            return new ReloadResult(false, "Tunggu transaksi aktif selesai sebelum reload.");
         try {
             if (hard) {
                 if (pendingJournal.scanPending().total() > 0)
@@ -231,6 +233,8 @@ public final class CdrVephilimEconomy extends JavaPlugin {
     }
 
     public synchronized ReloadResult reloadRuntime() {
+        if (transactionService != null && transactionService.inFlightCount() != 0)
+            return new ReloadResult(false, "Tunggu transaksi aktif selesai sebelum reload.");
         if (!isEnabled() || stockRepository == null || economy == null || safetyState == null || pendingJournal == null) {
             return new ReloadResult(false, "Plugin belum berada pada runtime state yang dapat direload.");
         }

@@ -59,8 +59,7 @@ public final class StockRepository {
         if (day.toString().equals(yaml.getString("trade.day"))) {
             var counts = yaml.getConfigurationSection("trade.usage");
             if (counts != null) for (String id : counts.getKeys(false)) {
-                if (!counts.isInt(id) || counts.getInt(id) < 0) throw new IOException("Kuota rusak: " + id);
-                usage.put(id, counts.getInt(id));
+                usage.put(id, validStock(counts.get(id), id));
             }
         }
         var schedule = yaml.getConfigurationSection("trade.due");
@@ -80,28 +79,13 @@ public final class StockRepository {
                 if (raw == null) {
                     value = listing.initialStock();
                     changed = true;
-                } else if (raw instanceof Number number && isWholeNumber(number)) {
-                    long longValue = number.longValue();
-                    if (longValue < Integer.MIN_VALUE || longValue > Integer.MAX_VALUE) {
-                        logger.warning("Stock " + shop.id() + "/" + listing.id()
-                                + " di luar range integer. Menggunakan initial-stock.");
-                        value = listing.initialStock();
-                        changed = true;
-                    } else {
-                        int stored = (int) longValue;
-                        int clamped = Math.max(0, Math.min(listing.maxStock(), stored));
-                        if (clamped != stored) {
-                            logger.warning("Stock " + shop.id() + "/" + listing.id()
-                                    + " berada di luar bounds dan di-clamp: " + stored + " -> " + clamped);
-                            changed = true;
-                        }
-                        value = clamped;
-                    }
                 } else {
-                    logger.warning("Stock " + shop.id() + "/" + listing.id()
-                            + " bukan bilangan bulat valid. Menggunakan initial-stock.");
-                    value = listing.initialStock();
-                    changed = true;
+                    int stored = validStock(raw, yamlPath);
+                    value = Math.min(listing.maxStock(), stored);
+                    if (value != stored) {
+                        logger.warning("Stock " + yamlPath + " dibatasi: " + stored + " -> " + value);
+                        changed = true;
+                    }
                 }
 
                 stocks.put(key, value);
@@ -152,8 +136,8 @@ public final class StockRepository {
         stocks.clear();
         stocks.putAll(next);
         try {
-            persist();
             ensureInitializedMarker();
+            persist();
             cleanupStaleTemp();
             logger.info("Runtime stock reconcile selesai: entries=" + stocks.size()
                     + ", added=" + added + ", removed=" + removed + ", clamped=" + clamped + ".");
@@ -305,8 +289,7 @@ public final class StockRepository {
                 logger.warning("stock.yml dipulihkan dari temporary snapshot karena snapshot utama/backup tidak tersedia.");
                 return new LoadResult(temp, true);
             } catch (IOException exception) {
-                logger.warning("Temporary stock snapshot invalid dan diabaikan: " + exception.getMessage());
-                cleanupStaleTemp();
+                throw new IOException("Snapshot sementara terakhir rusak. Pulihkan backup sebelum startup.", exception);
             }
         }
 
@@ -344,6 +327,7 @@ public final class StockRepository {
     }
 
     private void ensureInitializedMarker() throws IOException {
+        if (initializedMarker.isFile() && initializedMarker.length() > 0) return;
         File parent = initializedMarker.getParentFile();
         if (parent != null && !parent.exists() && !parent.mkdirs()) {
             throw new IOException("Could not create stock marker directory: " + parent);
@@ -360,6 +344,13 @@ public final class StockRepository {
             throw new IOException("Temporary stock snapshot schema verification failed");
         }
 
+        if (!day.toString().equals(yaml.getString("trade.day"))) throw new IOException("Tanggal tidak cocok");
+        for (var entry : usage.entrySet())
+            if (yaml.getInt("trade.usage." + entry.getKey(), -1) != entry.getValue())
+                throw new IOException("Verifikasi kuota gagal");
+        for (var entry : due.entrySet())
+            if (yaml.getLong("trade.due." + entry.getKey(), -1L) != entry.getValue())
+                throw new IOException("Verifikasi restock gagal");
         for (Map.Entry<String, Integer> entry : stocks.entrySet()) {
             String[] parts = entry.getKey().split("\\|", 2);
             Object raw = yaml.get(path(parts[0], parts[1]));
@@ -370,7 +361,40 @@ public final class StockRepository {
         }
     }
 
+    private static int validStock(Object raw, String name) throws IOException {
+        if (!(raw instanceof Number number) || !isWholeNumber(number)
+                || number.doubleValue() < 0 || number.doubleValue() > Integer.MAX_VALUE)
+            throw new IOException("Jumlah stok/kuota tidak valid: " + name);
+        return number.intValue();
+    }
+
     private void validateStructure(YamlConfiguration yaml, ShopRegistry registry, File source) throws IOException {
+        if (yaml.contains("trade")) {
+            try {
+                LocalDate.parse(yaml.getString("trade.day", ""));
+            } catch (java.time.DateTimeException ex) {
+                throw new IOException("Tanggal kuota tidak valid di " + source.getName(), ex);
+            }
+            for (String name : java.util.List.of("trade.usage", "trade.due")) {
+                if (!yaml.contains(name)) continue;
+                var section = yaml.getConfigurationSection(name);
+                if (section == null) throw new IOException("Section rusak: " + name);
+                for (String id : section.getKeys(false)) {
+                    if (name.equals("trade.usage")) validStock(section.get(id), name + "." + id);
+                    else if (!(section.isLong(id) || section.isInt(id)) || section.getLong(id) <= 0)
+                        throw new IOException("Jadwal restock tidak valid: " + id);
+                }
+            }
+        }
+        for (Shop shop : registry.all()) {
+            String branch = "shops." + shop.id();
+            if (yaml.contains(branch) && !yaml.isConfigurationSection(branch))
+                throw new IOException("Section stok tidak valid: " + branch);
+            for (ShopListing listing : shop.listings().values()) {
+                String id = path(shop.id(), listing.id());
+                if (yaml.contains(id)) validStock(yaml.get(id), id);
+            }
+        }
         boolean hasConfiguredListings = registry.all().stream().anyMatch(shop -> !shop.listings().isEmpty());
         if (!hasConfiguredListings) {
             return;
@@ -413,7 +437,9 @@ public final class StockRepository {
         File backupTemp = new File(file.getParentFile(), backupFile.getName() + ".tmp");
         try {
             Files.copy(file.toPath(), backupTemp.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            loadStrict(backupTemp);
+            // The source has already passed strict YAML parsing and snapshot verification.
+            if (Files.mismatch(file.toPath(), backupTemp.toPath()) != -1)
+                throw new IOException("Salinan backup berbeda dari snapshot utama");
             moveReplace(backupTemp, backupFile);
         } catch (IOException exception) {
             logger.warning("Gagal memperbarui stock backup: " + exception.getMessage());
