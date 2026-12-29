@@ -1,6 +1,7 @@
 name: Build
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -47,7 +48,9 @@ jobs:
 
       - name: Upload plugin jar
         uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
+          retention-days: 2
           name: CdrVephilimEconomy-1.7.1
           path: target/CdrVephilimEconomy-*.jar
           if-no-files-found: error
@@ -57,7 +60,9 @@ jobs:
 
       - name: Upload ItemsAdder contents
         uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
+          retention-days: 2
           name: VephilimEconomy-ItemsAdder-1.7.1
           path: target/pack/
           if-no-files-found: error
