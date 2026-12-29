@@ -55,8 +55,16 @@ public final class CdrVephilimEconomy extends JavaPlugin {
     private ShopGuiListener shopGuiListener;
     private PlayerTransactionStateListener transactionStateListener;
 
+    private id.cdr.vephilimeconomy.license.LicenseGate gate;
+
     @Override
     public void onEnable() {
+        ensureResource("license.yml");
+        gate = new id.cdr.vephilimeconomy.license.LicenseGate(this, this::startEconomy);
+        gate.begin();
+    }
+
+    private void startEconomy() {
         saveDefaultConfig();
         ensureResource("shops.yml");
         try {
@@ -150,7 +158,14 @@ public final class CdrVephilimEconomy extends JavaPlugin {
             return;
         }
         CveCommand commandHandler = new CveCommand(this);
-        command.setExecutor(commandHandler);
+        command.setExecutor((sender, cmd, label, args) -> {
+            if (args.length == 1 && (args[0].equalsIgnoreCase("activate") || args[0].equalsIgnoreCase("deactivate"))) {
+                if (sender.hasPermission("cdrvephilimeconomy.admin"))
+                    sender.sendMessage("Economy aktif. Untuk melepas, buka https://cadera.site/dashboard → Plugin Saya → Lepaskan atau hubungi owner lisensi.");
+                return true;
+            }
+            return commandHandler.onCommand(sender, cmd, label, args);
+        });
         command.setTabCompleter(commandHandler);
         menus = new AdminMenus(this);
         getServer().getScheduler().runTaskTimer(this, () -> {
@@ -169,6 +184,7 @@ public final class CdrVephilimEconomy extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (gate != null) gate.close();
         if (menus != null) menus.reset();
         closeOpenShopInventories();
         unregisterRuntimeListeners();

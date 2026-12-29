@@ -1,6 +1,7 @@
 name: Build
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -24,10 +25,33 @@ jobs:
       - name: Build
         run: mvn --batch-mode --no-transfer-progress clean package
 
+      - name: Verify production API before packaging offline activation
+        run: |
+          api=https://cadera.site/api/licenses/vephilim-economy
+          pub=$(curl --max-time 15 -fsS "$api")
+          [[ "$pub" =~ ^[a-zA-Z0-9_-]{43}$ ]]
+          echo "Pinned verification key $pub"
+          test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{}' "$api")" = 400
+          test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' https://cadera.site/api/admin/licenses)" = 403
+          # Invalid code must be rejected before creating a ticket (old API returns 403).
+          payload='{"action":"pair","key":"CVE1-0000000000000000000000000000000000000000000000000000000000000000","installation":"00000000-0000-0000-0000-000000000000","version":"1.7.1","nonce":"00000000000000000000000000000000","code":"BAD"}'
+          for attempt in {1..12}; do
+            status=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$payload" "$api")
+            echo "Pairing validation HTTP $status"
+            if [ "$status" = 400 ]; then break; fi
+            sleep 10
+          done
+          test "$status" = 400
+          printf '%s' "$pub" > cadera-public.key
+          jar --update --file target/CdrVephilimEconomy-1.7.1.jar cadera-public.key
+          test "$(unzip -p target/CdrVephilimEconomy-1.7.1.jar cadera-public.key)" = "$pub"
+
       - name: Upload plugin jar
         uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
-          name: CdrVephilimEconomy-1.6.0
+          retention-days: 2
+          name: CdrVephilimEconomy-1.7.1
           path: target/CdrVephilimEconomy-*.jar
           if-no-files-found: error
 
@@ -36,7 +60,9 @@ jobs:
 
       - name: Upload ItemsAdder contents
         uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
-          name: VephilimEconomy-ItemsAdder-1.6.0
+          retention-days: 2
+          name: VephilimEconomy-ItemsAdder-1.7.1
           path: target/pack/
           if-no-files-found: error

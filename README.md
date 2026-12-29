@@ -1,3 +1,20 @@
+## Cadera Connect 1.7.1
+
+1. Pasang JAR, biarkan license.yml kosong dan jalankan server. Economy menunggu aktivasi.
+2. Admin atau console menjalankan `/cve activate`. Kode pribadi berubah tiap 15 menit selama menunggu. Jalankan ulang untuk melihat kode saat ini.
+3. Masuk ke https://cadera.site/dashboard dan daftarkan server di Server Saya. Di Plugin Saya masukkan kode untuk server tersebut. Semua akun dengan slot tersedia bisa aktivasi. Pembatasan unduh premium tetap terpisah.
+4. Tunggu sekitar 5 detik. Ekonomi mulai tanpa restart. Jangan bagikan folder activation karena berisi identitas server.
+5. Untuk pindah, pilih Lepaskan di Plugin Saya. Penghapusan server juga melepas slot. Plugin lama berhenti saat validasi berikutnya. Restart untuk memasangkan ulang. Server terpilih adalah label di akun, alamat jaringan tidak diverifikasi.
+
+## Lisensi manual lama
+
+1. Owner membuat lisensi di https://cadera.site/owner/licenses (0 hari untuk selamanya). Salin key sekali.
+2. Jalankan plugin sekali. Tanpa key hanya plugin ini yang dinonaktifkan.
+3. Isi `license-key: "CVE1-..."` di `plugins/CdrVephilimEconomy/license.yml` lalu restart penuh. Reload toko tidak mengganti key.
+4. Pastikan panel mencatat instalasi dan versi. Jangan bagikan license.yml atau folder activation. Pertahankan UUID instalasi saat memperbarui JAR. Saat pindah server gunakan Reset dan ganti key.
+
+API menerima key lewat HTTPS, UUID instalasi, nonce dan versi. Satu key mengikat satu UUID, salinan lengkap folder bisa menyalin identitas itu. Cek setiap 15 menit. Penolakan menghentikan plugin. Jika koneksi gagal, build dengan cadera-public.key dari CI memverifikasi bukti Ed25519 hingga 72 jam sejak verifikasi terakhir atau sampai lisensi berakhir, mana yang lebih awal. Pencabutan baru diketahui saat tersambung kembali. Build tanpa kunci publik wajib online. Setelah plugin berhenti, perbaiki penyebab lalu restart.
+
 ## v1.6.0 • Satu NPC, banyak kategori
 
 Cadangkan plugin sebelum upgrade. Pasang satu JAR v1.6.0 saat server mati. NPC Citizens dan kategori harus sudah ada. Dua contoh nonaktif tersedia di plugins/CdrVephilimEconomy/npcs/ setelah startup.
